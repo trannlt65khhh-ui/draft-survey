@@ -105,24 +105,32 @@ export function correctOilDensityByTemp(densityAt15, tempC, category) {
  * Nội suy 2 chiều (bilinear) cho bảng dung tích két theo Sounding & Trim
  */
 export function interpolateTankTrimTable(tank, sounding, trueTrim) {
-  const trims = tank.trimValues
+  const rawTrims = tank.trimValues
   const rows = tank.trimTable
-  if (!trims || !rows || rows.length === 0) return null
+  if (!rawTrims || !rows || rows.length === 0) return null
 
+  const trimOrder = rawTrims
+    .map((trim, idx) => ({ trim: Number(trim), idx }))
+    .sort((a, b) => a.trim - b.trim)
   const sorted = [...rows].sort((a, b) => a.sounding - b.sounding)
 
-  // Helper nội suy theo cột trim trên 1 dòng
+  // Helper nội suy theo cột trim đã sắp xếp tăng dần trên 1 dòng
   const interpAtTrim = (row) => {
-    if (trueTrim <= trims[0]) return row.vols[0]
-    if (trueTrim >= trims[trims.length - 1]) return row.vols[trims.length - 1]
-    for (let j = 0; j < trims.length - 1; j++) {
-      if (trueTrim >= trims[j] && trueTrim <= trims[j + 1]) {
-        const span = trims[j + 1] - trims[j]
-        const r = span === 0 ? 0 : (trueTrim - trims[j]) / span
-        return row.vols[j] + r * (row.vols[j + 1] - row.vols[j])
+    if (trueTrim <= trimOrder[0].trim) return row.vols[trimOrder[0].idx]
+    const lastTrim = trimOrder[trimOrder.length - 1]
+    if (trueTrim >= lastTrim.trim) return row.vols[lastTrim.idx]
+    for (let j = 0; j < trimOrder.length - 1; j++) {
+      const tLow = trimOrder[j]
+      const tHigh = trimOrder[j + 1]
+      if (trueTrim >= tLow.trim && trueTrim <= tHigh.trim) {
+        const span = tHigh.trim - tLow.trim
+        const r = span === 0 ? 0 : (trueTrim - tLow.trim) / span
+        const vLow = row.vols[tLow.idx]
+        const vHigh = row.vols[tHigh.idx]
+        return vLow + r * (vHigh - vLow)
       }
     }
-    return row.vols[0]
+    return row.vols[trimOrder[0].idx]
   }
 
   if (sounding <= sorted[0].sounding) {
@@ -169,7 +177,8 @@ export function calculateTankMeasurement(tank, reading, trueTrim = 0, lbp = 196)
   const rawVal = Number(reading?.value ?? 0)
   const sg15 = Number(reading?.density ?? tank.defaultSG)
   const temp = Number(reading?.temp ?? tank.defaultTemp)
-  const explicitVcf = reading?.vcf ?? tank.defaultVCF ?? null
+  const rawVcf = reading?.vcf !== '' && reading?.vcf != null ? Number(reading.vcf) : tank.defaultVCF
+  const explicitVcf = rawVcf !== '' && rawVcf != null && Number.isFinite(Number(rawVcf)) ? Number(rawVcf) : null
 
   // Đổi Ullage -> Sounding nếu người dùng đo kiểu Ullage
   const rawSounding =
@@ -496,7 +505,19 @@ export function parseHydrostaticCSV(text) {
 /**
  * Tạo nội dung CSV báo cáo kết quả khảo sát
  */
-export function buildReportCSV(vessel, initialCalc, finalCalc, summary, hydroEstimated = false) {
+export function buildReportCSV(
+  vessel,
+  initialCalc,
+  finalCalc,
+  summary,
+  hydroEstimated = false,
+  initialStage = null,
+  finalStage = null
+) {
+  const draftVal = (stage, key) => {
+    const v = Number(stage?.drafts?.[key])
+    return stage?.drafts?.[key] != null && stage.drafts[key] !== '' && Number.isFinite(v) ? round(v, 3) : ''
+  }
   const rows = [
     ['BIÊN BẢN KHẢO SÁT MỚN NƯỚC (DRAFT SURVEY REPORT)'],
     ...(hydroEstimated ? [['Lưu ý', 'Bảng thủy tĩnh là ước tính, chỉ để luyện tập']] : []),
@@ -506,7 +527,12 @@ export function buildReportCSV(vessel, initialCalc, finalCalc, summary, hydroEst
     ['Giám định viên', vessel.surveyor, 'Thuyền trưởng', vessel.master],
     [''],
     ['THÔNG SỐ', 'BAN ĐẦU (INITIAL)', 'CUỐI CÙNG (FINAL)', 'ĐƠN VỊ'],
-    ['Mớn Mũi Trái (FP)', '', '', 'm'],
+    ['Mớn Mũi Trái (FP)', draftVal(initialStage, 'fp'), draftVal(finalStage, 'fp'), 'm'],
+    ['Mớn Mũi Phải (FS)', draftVal(initialStage, 'fs'), draftVal(finalStage, 'fs'), 'm'],
+    ['Mớn Giữa Trái (MP)', draftVal(initialStage, 'mp'), draftVal(finalStage, 'mp'), 'm'],
+    ['Mớn Giữa Phải (MS)', draftVal(initialStage, 'ms'), draftVal(finalStage, 'ms'), 'm'],
+    ['Mớn Lái Trái (AP)', draftVal(initialStage, 'ap'), draftVal(finalStage, 'ap'), 'm'],
+    ['Mớn Lái Phải (AS)', draftVal(initialStage, 'as'), draftVal(finalStage, 'as'), 'm'],
     ['Mớn Mũi TB (F_mean)', round(initialCalc.fwdMean, 3), round(finalCalc.fwdMean, 3), 'm'],
     ['Mớn Giữa TB (M_mean)', round(initialCalc.midMean, 3), round(finalCalc.midMean, 3), 'm'],
     ['Mớn Lái TB (A_mean)', round(initialCalc.aftMean, 3), round(finalCalc.aftMean, 3), 'm'],

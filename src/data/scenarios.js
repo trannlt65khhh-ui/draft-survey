@@ -1,30 +1,26 @@
 /**
- * Các kịch bản khảo sát mớn nước mẫu trên tàu container GIẢ ĐỊNH ~2.500 TEU.
+ * Các kịch bản khảo sát mớn nước mẫu trên tàu container GIẢ ĐỊNH ~2.500 TEU (bộ 15 két gọn nhẹ).
  * blWeight là tổng khối lượng container theo khai báo VGM / Manifest.
  */
 
 /**
- * Dựng bảng số đo két từ danh sách rút gọn.
- * Sounding cho nước dằn, nước ngọt, MDO, LO; ullage cho các két HFO.
+ * Dựng bảng số đo 15 két: APT, FWP/FWS, DO, FOP/FOS, WB4P/S..WB1P/S, FPT.
+ * Sounding cho nước dằn, nước ngọt, DO; ullage cho hai két FO.
  */
-function readings({ sg, temp, ballast, fw, hfoUllage, mdo, lo, oil }) {
+function readings({ sg, temp, ballast, fw, foUllage, doVal, oil }) {
   const out = {}
   const put = (ids, values, extra) =>
     ids.forEach((id, i) => {
       out[id] = { mode: 'sounding', value: values[i], ...extra }
     })
   put(
-    [
-      'FPT', 'DB1_P', 'DB1_S', 'DB2_P', 'DB2_S', 'DB3_P', 'DB3_S', 'DB4_P', 'DB4_S',
-      'WT2_P', 'WT2_S', 'WT3_P', 'WT3_S', 'WT4_P', 'WT4_S', 'HT_P', 'HT_S', 'APT',
-    ],
+    ['APT', 'WB4P', 'WB4S', 'WB3P', 'WB3S', 'WB2P', 'WB2S', 'WB1P', 'WB1S', 'FPT'],
     ballast,
     { density: sg, temp }
   )
-  put(['FW_P', 'FW_S'], fw, { density: 1.0, temp: temp + 1 })
-  put(['HFO_P', 'HFO_S', 'HFO_SETT', 'HFO_SERV'], hfoUllage, { mode: 'ullage', density: oil.fo, temp: oil.foTemp })
-  put(['MDO_P', 'MDO_S'], mdo, { density: oil.do, temp: temp + 2 })
-  put(['LO'], [lo], { density: 0.892, temp: 36 })
+  put(['FWP', 'FWS'], fw, { density: 1.0, temp: temp + 1 })
+  put(['FOP', 'FOS'], foUllage, { mode: 'ullage', density: oil.fo, temp: oil.foTemp })
+  put(['DO'], [doVal], { density: oil.do, temp: temp + 2 })
   return out
 }
 
@@ -68,11 +64,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.022,
         temp: 26,
-        ballast: [6.2, 1.62, 1.64, 1.7, 1.7, 1.72, 1.71, 1.68, 1.7, 8.4, 8.45, 9.1, 9.1, 7.8, 7.75, 6.1, 5.9, 2.4],
-        fw: [4.1, 3.9],
-        hfoUllage: [2.2, 2.6, 1.1, 0.9],
-        mdo: [3.1, 2.9],
-        lo: 1.12,
+        ballast: [4.2, 8.6, 8.5, 9.2, 9.2, 8.4, 8.4, 7.6, 7.5, 7.6],
+        fw: [3.1, 3.0],
+        foUllage: [2.4, 2.6],
+        doVal: 4.5,
         oil: { fo: 0.968, foTemp: 44, do: 0.855 },
       }),
     },
@@ -85,11 +80,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.022,
         temp: 26,
-        ballast: [0.3, 0.08, 0.08, 0.12, 0.1, 1.7, 1.7, 1.66, 1.68, 0.2, 0.2, 0.25, 0.25, 0.2, 0.2, 6.0, 6.2, 0.4],
-        fw: [3.6, 3.5],
-        hfoUllage: [2.5, 2.8, 1.3, 1.0],
-        mdo: [2.9, 2.8],
-        lo: 1.1,
+        ballast: [1.3, 3.1, 3.1, 5.5, 5.4, 3.9, 3.8, 2.6, 2.6, 1.9],
+        fw: [2.8, 2.7],
+        foUllage: [2.7, 2.9],
+        doVal: 4.2,
         oil: { fo: 0.968, foTemp: 45, do: 0.855 },
       }),
     },
@@ -126,11 +120,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.015,
         temp: 22,
-        ballast: [0.2, 0.1, 0.1, 0.1, 0.12, 1.64, 1.66, 1.6, 1.62, 0.2, 0.2, 0.2, 0.2, 0.25, 0.25, 5.8, 6.2, 0.5],
-        fw: [4.4, 4.2],
-        hfoUllage: [3.1, 3.3, 1.2, 1.4],
-        mdo: [2.9, 2.7],
-        lo: 1.05,
+        ballast: [1.3, 3.1, 3.1, 5.4, 5.5, 3.8, 3.9, 2.6, 2.6, 1.3],
+        fw: [3.2, 3.1],
+        foUllage: [3.0, 3.1],
+        doVal: 4.3,
         oil: { fo: 0.962, foTemp: 46, do: 0.85 },
       }),
     },
@@ -143,11 +136,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.014,
         temp: 22,
-        ballast: [5.6, 1.66, 1.66, 1.7, 1.72, 1.7, 1.7, 1.7, 1.7, 9.2, 9.2, 9.6, 9.6, 8.1, 8.1, 6.1, 5.9, 3.1],
-        fw: [3.8, 3.6],
-        hfoUllage: [3.4, 3.5, 1.5, 1.2],
-        mdo: [2.6, 2.5],
-        lo: 1.02,
+        ballast: [4.5, 8.8, 8.8, 9.6, 9.6, 8.5, 8.5, 7.5, 7.6, 7.4],
+        fw: [2.8, 2.7],
+        foUllage: [3.2, 3.4],
+        doVal: 4.0,
         oil: { fo: 0.962, foTemp: 45, do: 0.85 },
       }),
     },
@@ -184,11 +176,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.024,
         temp: 27,
-        ballast: [3.4, 1.2, 1.24, 1.68, 1.7, 1.72, 1.72, 1.74, 1.74, 6.4, 6.5, 8.2, 8.2, 9.8, 9.8, 6.3, 5.7, 5.2],
-        fw: [3.6, 3.6],
-        hfoUllage: [1.9, 2.4, 1.0, 1.2],
-        mdo: [3.0, 3.0],
-        lo: 1.08,
+        ballast: [5.4, 8.9, 8.7, 8.9, 8.8, 7.9, 7.9, 6.9, 7.0, 6.3],
+        fw: [2.7, 2.7],
+        foUllage: [2.1, 2.4],
+        doVal: 4.4,
         oil: { fo: 0.97, foTemp: 48, do: 0.858 },
       }),
     },
@@ -201,11 +192,10 @@ export const SCENARIOS = [
       tanks: readings({
         sg: 1.024,
         temp: 27,
-        ballast: [0.4, 0.1, 0.1, 0.15, 0.15, 1.68, 1.7, 1.7, 1.7, 0.3, 0.3, 0.2, 0.2, 0.25, 0.25, 6.2, 5.8, 0.6],
-        fw: [3.0, 3.0],
-        hfoUllage: [2.3, 2.7, 1.2, 1.4],
-        mdo: [2.7, 2.7],
-        lo: 1.05,
+        ballast: [1.7, 3.3, 3.2, 5.4, 5.3, 3.8, 3.7, 2.5, 2.5, 1.8],
+        fw: [2.3, 2.3],
+        foUllage: [2.5, 2.7],
+        doVal: 4.0,
         oil: { fo: 0.97, foTemp: 48, do: 0.858 },
       }),
     },

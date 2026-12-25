@@ -20,7 +20,7 @@ export default function ReportView({
   const ready = progress.initial.complete && progress.final.complete && progress.summary.complete
 
   const handleDownloadCSV = () => {
-    const csv = buildReportCSV(vessel, initialCalc, finalCalc, summary, hydroEstimated)
+    const csv = buildReportCSV(vessel, initialCalc, finalCalc, summary, hydroEstimated, initialStage, finalStage)
     // Add UTF-8 BOM so Excel renders Vietnamese diacritics properly
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -144,8 +144,8 @@ export default function ReportView({
           <div><strong>Loại hàng:</strong> {vessel.cargoType}</div>
           <div><strong>LBP:</strong> <span className="mono">{fmt(vessel.lbp, 2)} m</span> · <strong>Lightship:</strong> <span className="mono">{fmt(vessel.lightship, 1)} MT</span></div>
           <div><strong>lF / lM / lA:</strong> <span className="mono">{fmt(vessel.dF, 2)} / {fmt(vessel.dM, 2)} / {fmt(vessel.dA, 2)} m</span></div>
-          <div><strong>Thời điểm Ban đầu:</strong> {initialStage.timestamp.replace('T', ' ')}</div>
-          <div><strong>Thời điểm Cuối cùng:</strong> {finalStage.timestamp.replace('T', ' ')}</div>
+          <div><strong>Thời điểm Ban đầu:</strong> {(initialStage?.timestamp || '—').replace('T', ' ')}</div>
+          <div><strong>Thời điểm Cuối cùng:</strong> {(finalStage?.timestamp || '—').replace('T', ' ')}</div>
         </div>
 
         {/* Draft Readings Matrix */}
@@ -259,23 +259,19 @@ export default function ReportView({
               <td className="num">{fmt(finalCalc.deductiblesByGroup.freshWater, 2)}</td>
             </tr>
             <tr>
-              <td>(-) Dầu nhiên liệu (HFO + MDO) &amp; Dầu nhờn (LO)</td>
-              <td className="num">
-                {fmt(
-                  initialCalc.deductiblesByGroup.fuelOil +
-                    initialCalc.deductiblesByGroup.dieselOil +
-                    initialCalc.deductiblesByGroup.lubOil,
-                  2
-                )}
-              </td>
-              <td className="num">
-                {fmt(
-                  finalCalc.deductiblesByGroup.fuelOil +
-                    finalCalc.deductiblesByGroup.dieselOil +
-                    finalCalc.deductiblesByGroup.lubOil,
-                  2
-                )}
-              </td>
+              <td>(-) Dầu nặng (HFO)</td>
+              <td className="num">{fmt(initialCalc.deductiblesByGroup.fuelOil, 2)}</td>
+              <td className="num">{fmt(finalCalc.deductiblesByGroup.fuelOil, 2)}</td>
+            </tr>
+            <tr>
+              <td>(-) Dầu DO (MDO)</td>
+              <td className="num">{fmt(initialCalc.deductiblesByGroup.dieselOil, 2)}</td>
+              <td className="num">{fmt(finalCalc.deductiblesByGroup.dieselOil, 2)}</td>
+            </tr>
+            <tr>
+              <td>(-) Dầu nhờn (LO)</td>
+              <td className="num">{fmt(initialCalc.deductiblesByGroup.lubOil, 2)}</td>
+              <td className="num">{fmt(finalCalc.deductiblesByGroup.lubOil, 2)}</td>
             </tr>
             <tr>
               <td>(-) Khấu trừ khác (Others / Slops)</td>

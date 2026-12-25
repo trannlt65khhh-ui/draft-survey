@@ -18,18 +18,19 @@ const TRIM_OPTIONS = [
 ]
 
 export const ALL_FIELDS = [
-  { key: 'name', label: 'Tên tàu', en: 'Vessel Name', text: true, req: true, aliases: ['ship name', 'vessel', 'ship', 'mv'] },
+  { key: 'name', label: 'Tên tàu', en: 'Vessel Name', text: true, req: true, aliases: ['ship name', 'vessel', 'ship', 'mv', 'name of ship', 'name of vessel', 'ten tau'] },
   { key: 'imo', label: 'Số IMO', en: 'IMO Number', text: true, aliases: ['imo', 'imo no'] },
   { key: 'flag', label: 'Quốc tịch', en: 'Flag', text: true, aliases: ['nationality'] },
   { key: 'lbp', label: 'LBP', en: 'Length Between Perpendiculars', unit: 'm', min: 5, max: 500, req: true, aliases: ['lpp', 'length bp'] },
   { key: 'breadth', label: 'Chiều rộng tàu', en: 'Breadth', unit: 'm', min: 2, max: 90, aliases: ['beam', 'breadth moulded', 'breadth mld'] },
+  { key: 'depth', label: 'Chiều cao mạn', en: 'Depth', unit: 'm', min: 1, max: 60, hint: 'Dùng để vẽ bố trí két', aliases: ['depth moulded', 'depth mld', 'chieu cao man tau', 'height'] },
   { key: 'summerDraft', label: 'Mớn nước mùa hè', en: 'Summer Draft', unit: 'm', min: 0.3, max: 35, aliases: ['summer draught', 'mon mua he'] },
   { key: 'dwt', label: 'Trọng tải (DWT)', en: 'Deadweight', unit: 'MT', min: 1, max: 600000, big: true, aliases: ['dwt', 'summer deadweight', 'trong tai'] },
   { key: 'lightship', label: 'Trọng lượng tàu không', en: 'Lightship', unit: 'MT', min: 1, max: 200000, big: true, req: true, aliases: ['lightship weight', 'light ship', 'lightweight', 'light displacement'] },
-  { key: 'constant', label: 'Hằng số khai báo', en: 'Constant', unit: 'MT', min: -5000, max: 20000, aliases: ['ship constant', 'ships constant', 'hang so tau', 'hang so'] },
-  { key: 'dF', label: 'lF: từ FP đến thước mũi', en: 'lF', unit: 'm', min: -50, max: 100, req: true, hint: '(+) nếu thước nằm sau FP', aliases: ['if', 'l f'] },
-  { key: 'dM', label: 'lM: từ Midship đến thước giữa', en: 'lM', unit: 'm', min: -50, max: 50, req: true, hint: '(+) nếu thước lệch về lái', aliases: ['im', 'l m'] },
-  { key: 'dA', label: 'lA: từ AP đến thước lái', en: 'lA', unit: 'm', min: -50, max: 100, req: true, hint: '(+) nếu thước nằm trước AP', aliases: ['ia', 'l a'] },
+  { key: 'constant', label: 'Hằng số khai báo', en: 'Constant', unit: 'MT', min: -5000, max: 20000, aliases: ['ship constant', 'ships constant', 'cs', 'hang so tau', 'hang so'] },
+  { key: 'dF', label: 'lF: từ FP đến thước mũi', en: 'lF', unit: 'm', min: -50, max: 100, req: true, hint: '(+) nếu thước nằm sau FP', aliases: ['if', 'l f', 'fd'] },
+  { key: 'dM', label: 'lM: từ Midship đến thước giữa', en: 'lM', unit: 'm', min: -50, max: 50, req: true, hint: '(+) nếu thước lệch về lái', aliases: ['im', 'l m', 'md'] },
+  { key: 'dA', label: 'lA: từ AP đến thước lái', en: 'lA', unit: 'm', min: -50, max: 100, req: true, hint: '(+) nếu thước nằm trước AP', aliases: ['ia', 'l a', 'ad'] },
   { key: 'lcfRef', label: 'LCF trong bảng đo từ đâu', en: 'LCF reference', options: LCF_OPTIONS, req: true, table: true },
   { key: 'hydroDensity', label: 'Tỷ trọng nước của bảng thủy tĩnh', en: 'Hydrostatic table density', unit: 't/m³', min: 0.99, max: 1.04, req: true, table: true, hint: 'Ghi trên bảng, thường là 1.025' },
   { key: 'trimRef', label: 'Trim dương (+) trong bảng két là', en: 'Tank table trim sign', options: TRIM_OPTIONS, table: true, tank: true, hint: 'Chỉ cần khi bảng két có cột trim' },
@@ -70,6 +71,21 @@ export const TABLES = {
   },
 }
 
+// Bảng không bắt buộc, chỉ dùng để vẽ bố trí chung, nên không nằm trong phần kiểm tra để tính
+TABLES.layout = {
+  key: 'layout', label: 'Bảng vị trí két', sheet: 'Vi tri ket', optional: true,
+  columns: [
+    { key: 'code', label: 'Mã két', req: true },
+    { key: 'side', label: 'Mạn' },
+    { key: 'xStart', label: 'Đầu sau, từ AP', unit: 'm', num: true, req: true },
+    { key: 'xEnd', label: 'Đầu trước, từ AP', unit: 'm', num: true, req: true },
+    { key: 'zBottom', label: 'Đáy két, từ ky', unit: 'm', num: true, req: true },
+    { key: 'zTop', label: 'Đỉnh két, từ ky', unit: 'm', num: true, req: true },
+    { key: 'yInner', label: 'Mép trong, từ tâm', unit: 'm', num: true },
+    { key: 'yOuter', label: 'Mép ngoài, từ tâm', unit: 'm', num: true, req: true },
+  ],
+}
+
 // Cột thể tích theo độ chúi của bảng két: khóa "trim:-1" là thể tích khi trim -1 m
 const TRIM = 'trim:'
 export const trimColumn = (x) => ({ key: `${TRIM}${x}`, label: `Volume tại trim ${x}`, unit: 'm³', num: true, trim: x })
@@ -80,7 +96,7 @@ export const columnsOf = (def, rows) => (def.key === 'tanks' ? [...def.columns, 
 
 export const columnTitle = (c) => (c.unit ? `${c.label} (${c.unit})` : c.label)
 
-export const emptyShip = () => ({ fields: Object.fromEntries(ALL_FIELDS.map((f) => [f.key, ''])), tables: { hydro: [], tanks: [] } })
+export const emptyShip = () => ({ fields: Object.fromEntries(ALL_FIELDS.map((f) => [f.key, ''])), tables: { hydro: [], tanks: [], layout: [] } })
 
 // ---------- Đọc số ----------
 
@@ -224,8 +240,50 @@ function toEngine(f, hydro, tanks) {
     mtc: exact(r.mtc * k),
     lcf: f.lcfRef === 'ap' ? exact(f.lbp / 2 - r.lcf) : r.lcf,
   }))
-  return { fields: f, rows, tanks: buildTanks(tanks, f.trimRef) }
+  return { fields: f, rows, tanks }
 }
+
+/** Giữ kết quả của lần gọi gần nhất: gõ một ô thông số thì không phải xử lý lại bảng hàng nghìn dòng */
+function remember(fn) {
+  let args = null
+  let result
+  return (...now) => {
+    if (!args || now.some((x, i) => x !== args[i])) [args, result] = [now, fn(...now)]
+    return result
+  }
+}
+
+/**
+ * Kiểm tra và dựng các két. usable: tra và tính được.
+ * drawable: vẽ và nhập số đo được, dù chưa biết trim dương là chúi lái hay chúi mũi
+ */
+const checkTanks = remember((source, trimRef) => {
+  const errors = []
+  const missing = []
+  const warnings = []
+  const table = cleanTable(TABLES.tanks, source, errors, warnings)
+  const tanks = table.ok ? groupTanks(table.rows) : []
+  if (!table.rows.length) missing.push('Bảng két')
+  const good = []
+  for (const t of tanks) {
+    const where = `Két ${t.code}`
+    const before = errors.length + missing.length
+    if (t.rows.some((r) => r.type !== t.type)) errors.push(`${where}: có nhiều loại khác nhau.`)
+    else if (t.rows.some((r, i) => i && r.sounding === t.rows[i - 1].sounding)) errors.push(`${where}: có dòng sounding bị trùng.`)
+    else if (t.rows.length < 2) missing.push(`${where}: cần ít nhất 2 dòng dung tích`)
+    else if (t.rows[0].sounding !== 0) missing.push(`${where}: dòng sounding 0`)
+    else checkVolumes(t, errors, missing)
+    if (errors.length + missing.length === before) good.push(t)
+  }
+  if (!trimRef && tanks.some((t) => t.trims.length)) missing.push('Trim dương trong bảng két là chúi lái hay chúi mũi')
+  const drawable = buildTanks(good, trimRef)
+  return { errors, missing, warnings, count: tanks.length, drawable, usable: trimRef ? drawable : drawable.filter((t) => !t.trimTable) }
+})
+const cleanHydro = remember((source) => {
+  const errors = []
+  const warnings = []
+  return { ...cleanTable(TABLES.hydro, source, errors, warnings), errors, warnings }
+})
 
 /**
  * engine là null khi hồ sơ còn lỗi hoặc còn thiếu.
@@ -260,7 +318,9 @@ export function validateShip(form) {
   if (v.lbp !== null && v.breadth !== null && v.breadth >= v.lbp) errors.push('Chiều rộng tàu phải nhỏ hơn LBP.')
   if (v.lbp !== null && v.dF !== null && v.dA !== null && v.lbp - v.dF - v.dA < v.lbp / 2) errors.push('lF và lA quá lớn so với LBP.')
 
-  const hydro = cleanTable(TABLES.hydro, form.tables.hydro, errors, warnings)
+  const hydro = cleanHydro(form.tables.hydro)
+  errors.push(...hydro.errors)
+  warnings.push(...hydro.warnings)
   let hydroReady = false
   if (!hydro.rows.length) missing.push('Bảng thủy tĩnh')
   else if (hydro.ok) {
@@ -280,22 +340,11 @@ export function validateShip(form) {
     }
   }
 
-  const table = cleanTable(TABLES.tanks, form.tables.tanks, errors, warnings)
-  const tanks = table.ok ? groupTanks(table.rows) : []
-  if (!table.rows.length) missing.push('Bảng két')
-  const usable = []
-  for (const t of tanks) {
-    const where = `Két ${t.code}`
-    const before = errors.length + missing.length
-    if (t.rows.some((r) => r.type !== t.type)) errors.push(`${where}: có nhiều loại khác nhau.`)
-    else if (t.rows.some((r, i) => i && r.sounding === t.rows[i - 1].sounding)) errors.push(`${where}: có dòng sounding bị trùng.`)
-    else if (t.rows.length < 2) missing.push(`${where}: cần ít nhất 2 dòng dung tích`)
-    else if (t.rows[0].sounding !== 0) missing.push(`${where}: dòng sounding 0`)
-    else checkVolumes(t, errors, missing)
-    if (errors.length + missing.length === before && (v.trimRef || !t.trims.length)) usable.push(t)
-  }
-  if (!v.trimRef && tanks.some((t) => t.trims.length)) missing.push('Trim dương trong bảng két là chúi lái hay chúi mũi')
-  const engine = errors.length || missing.length ? null : toEngine(v, hydro.rows, tanks)
-  const lookup = { fields: v, hydro: hydroReady ? hydro.rows : null, tanks: buildTanks(usable, v.trimRef), waiting: tanks.length - usable.length }
+  const part = checkTanks(form.tables.tanks, v.trimRef)
+  errors.push(...part.errors)
+  missing.push(...part.missing)
+  warnings.push(...part.warnings)
+  const engine = errors.length || missing.length ? null : toEngine(v, hydro.rows, part.usable)
+  const lookup = { fields: v, hydro: hydroReady ? hydro.rows : null, tanks: part.usable, drawable: part.drawable, waiting: part.count - part.usable.length }
   return { errors, missing, warnings, engine, lookup }
 }

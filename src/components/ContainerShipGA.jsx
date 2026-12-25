@@ -222,20 +222,58 @@ export default function ContainerShipGA({ view, tanks, results, selectedId, onSe
       </div>
 
       <div>
-        <p className="ga-caption">Mặt bằng két. Màu càng đậm thì két càng đầy.</p>
+        <p className="ga-caption">Mặt bằng két (nhìn từ trên xuống). Màu càng đậm thì két càng đầy.</p>
         <div className="ga-scroll">
-          <svg viewBox={`0 0 ${W} 224`} role="group" aria-label="Mặt bằng két tàu container">
+          <svg viewBox={`0 0 ${W} 236`} role="group" aria-label="Mặt bằng két tàu container">
             <defs>
               <clipPath id={`${uid}-deck`}>
                 <polygon points={deckPts} />
               </clipPath>
             </defs>
-            <polygon points={deckPts} fill="#e2e8f0" stroke="#0b1e36" strokeWidth="2.5" />
+            <text x={xPix(4)} y="14" fontSize="11" fontWeight="700" fill="#64748b">AP</text>
+            <text x={xPix(196)} y="14" textAnchor="end" fontSize="11" fontWeight="700" fill="#64748b">FP</text>
+            <text x={xPix(SHIP.lbp / 2)} y="14" textAnchor="middle" fontSize="11" fontWeight="700" fill="#dc2626">⊗ giữa tàu</text>
+
+            <polygon points={deckPts} fill="#f1f5f9" stroke="#334155" strokeWidth="2.2" />
             <g clipPath={`url(#${uid}-deck)`}>
+              {/* Vùng hầm hàng (Hầm 5 -> Hầm 1) */}
+              {[
+                { label: 'Hầm 5', x0: 48, x1: 72 },
+                { label: 'Hầm 4', x0: 74, x1: 98 },
+                { label: 'Hầm 3', x0: 100, x1: 124 },
+                { label: 'Hầm 2', x0: 126, x1: 150 },
+                { label: 'Hầm 1', x0: 152, x1: 176 },
+              ].map((h) => (
+                <g key={h.label} pointerEvents="none">
+                  <rect
+                    x={xPix(h.x0)}
+                    y={yPix(-7)}
+                    width={(h.x1 - h.x0) * PX}
+                    height={14 * PY}
+                    fill="none"
+                    stroke="#94a3b8"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x={xPix((h.x0 + h.x1) / 2)}
+                    y={CY + 4}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fontWeight="600"
+                    fill="#64748b"
+                  >
+                    {h.label}
+                  </text>
+                </g>
+              ))}
+
               {tanks.map((t) => {
                 const [y0, y1] = ySpan(t)
                 const w = (t.xEnd - t.xStart) * PX
                 const h = (y1 - y0) * PY
+                const pipeX = xPix(t.xStart + (t.xEnd - t.xStart) * 0.08)
+                const pipeY = yPix(t.side === 'S' ? y1 - 1.1 : y0 + 1.1)
                 return (
                   <TankShape key={t.id} {...shapeProps(t)} onSelect={onSelect}>
                     <rect x={xPix(t.xStart)} y={yPix(y0)} width={w} height={h} fill="#fff" />
@@ -245,9 +283,10 @@ export default function ContainerShipGA({ view, tanks, results, selectedId, onSe
                       width={w}
                       height={h}
                       fill={colorOf(t)}
-                      fillOpacity={0.06 + (pctOf(t) / 100) * 0.7}
+                      fillOpacity={0.14 + (pctOf(t) / 100) * 0.62}
                       {...strokeOf(t.id === selected.id)}
                     />
+                    <circle cx={pipeX} cy={pipeY} r="2.8" fill="#0f172a" pointerEvents="none" />
                     <TankLabel
                       x={xPix((t.xStart + t.xEnd) / 2)}
                       y={yPix((y0 + y1) / 2) + 3.5}
@@ -260,9 +299,19 @@ export default function ContainerShipGA({ view, tanks, results, selectedId, onSe
                 )
               })}
             </g>
-            <line x1={xPix(-6)} x2={xPix(204)} y1={CY} y2={CY} stroke="#64748b" strokeDasharray="7 4" pointerEvents="none" />
-            <text x="6" y="14" fontSize="11" fontWeight="700" fill="#b91c1c">MẠN TRÁI (PORT)</text>
-            <text x="6" y="220" fontSize="11" fontWeight="700" fill="#0f766e">MẠN PHẢI (STARBOARD)</text>
+            {/* Đường giữa tàu (Midship) */}
+            <line
+              x1={xPix(SHIP.lbp / 2)}
+              x2={xPix(SHIP.lbp / 2)}
+              y1="20"
+              y2="212"
+              stroke="#dc2626"
+              strokeWidth="1.3"
+              strokeDasharray="5 4"
+              pointerEvents="none"
+            />
+            <text x="6" y="34" fontSize="11" fontWeight="700" fill="#475569">Mạn trái (P)</text>
+            <text x="6" y="226" fontSize="11" fontWeight="700" fill="#475569">Mạn phải (S)</text>
           </svg>
         </div>
       </div>

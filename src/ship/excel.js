@@ -1,5 +1,7 @@
 /** Đọc và ghi hồ sơ tàu bằng tệp Excel. Thư viện xlsx chỉ tải khi cần dùng. */
 import { ALL_FIELDS, TABLES, columnTitle, columnsOf, isBlankRow, numberReader, trimColumn } from './schema'
+import { findBlocks, mergeBlocks } from './tankBlocks'
+import { parseNumber } from '../utils/samples'
 
 const loadXLSX = () => import('xlsx')
 const MAX_FILE = 20 * 1024 * 1024
@@ -46,6 +48,13 @@ const HEADER_ALIASES = {
   type: ['loai', 'loaiket', 'type', 'category'],
   sounding: ['sounding', 'soundingdepth', 'sound', 'dosau', 'sodo'],
   volume: ['volume', 'vol', 'capacity', 'thetich', 'dungtich'],
+  side: ['man', 'side', 'psc', 'manps'],
+  xStart: ['dausautuap', 'dausau', 'aftend', 'aftendfromap', 'aftbulkhead', 'xstart', 'xaft'],
+  xEnd: ['dautruoctuap', 'dautruoc', 'fwdend', 'fwdendfromap', 'forwardend', 'fwdbulkhead', 'xend', 'xfwd'],
+  zBottom: ['daykettuky', 'dayket', 'bottom', 'bottomabovebl', 'tankbottom', 'zbottom'],
+  zTop: ['dinhkettuky', 'dinhket', 'top', 'topabovebl', 'tanktop', 'ztop'],
+  yInner: ['meptrongtutam', 'meptrong', 'inner', 'innerfromcl', 'yinner'],
+  yOuter: ['mepngoaitutam', 'mepngoai', 'outer', 'outerfromcl', 'youter'],
   offset: ['vitriongdo', 'pipeoffset', 'pipeoffsetfrommid', 'soundingpipeoffset'],
 }
 
@@ -183,38 +192,66 @@ function readTable(def, rows, sheetName) {
   return { rows: out, problems, notes }
 }
 
+const MARK_KEYS = ['dF', 'dM', 'dA'] // d'F, d'M, d'A trong tệp giám định là mớn nước biểu kiến, không phải vị trí thước
 const FIELD_NAMES = new Map(
-  ALL_FIELDS.flatMap((f) => [f.key, f.label, f.en, `${f.label} ${f.en}`, ...(f.aliases || [])].map((a) => [norm(a), f]))
+  ALL_FIELDS.flatMap((f) => [...(MARK_KEYS.includes(f.key) ? [] : [f.key]), f.label, f.en, `${f.label} ${f.en}`, ...(f.aliases || [])].map((a) => [norm(a), f]))
 )
+const fieldOf = (cell) => {
+  if (typeof cell !== 'string') return null
+  const h = splitHeader(cell.replace(/[\s:]+$/, ''))
+  const f = FIELD_NAMES.get(h.full) || FIELD_NAMES.get(h.name)
+  return f ? { f, unit: h.unit, name: h.name } : null
+}
 
 function readInfo(rows) {
   const fields = {}
   const problems = []
-  const head = rows.findIndex((r) => r.some((c) => norm(c) === 'giatri'))
-  const own = head >= 0 ? { value: rows[head].findIndex((c) => norm(c) === 'giatri'), unit: rows[head].findIndex((c) => norm(c) === 'donvi') } : null
-  for (const cells of rows.slice(head + 1)) {
-    const at = cells.findIndex((c) => typeof c === 'string' && (FIELD_NAMES.has(splitHeader(c).name) || FIELD_NAMES.has(splitHeader(c).full)))
-    if (at < 0) continue
-    const h = splitHeader(cells[at])
-    const f = FIELD_NAMES.get(h.full) || FIELD_NAMES.get(h.name)
-    const col = own ? own.value : cells.findIndex((c, i) => i > at && text(c).replace(/^:$/, '') !== '')
-    let value = col >= 0 ? cells[col] : ''
-    if (typeof value === 'string') value = value.trim()
-    if (value === '' || value === undefined || (!own && KNOWN_UNITS.has(norm(value)) && typeof value === 'string')) continue
-    if (f.key in fields) continue
-    let unit = own ? cells[own.unit] : h.unit || cells[col + 1]
+  const notes = []
+  const take = (f, raw, foundUnit, strict) => {
+    let value = typeof raw === 'string' ? raw.trim() : raw
+    let unit = foundUnit
+    if (value === '' || value === undefined || value === null || f.key in fields) return
     if (f.unit && typeof value === 'string') {
       const m = value.match(/^([-−]?[\d.,\s]+?)\s*([^\d.,\s].*)$/) // "182.5 m"
       if (m) { value = m[1].trim(); unit = m[2] }
+      if (strict && parseNumber(value, f.big) === null) return
     }
     if (checkUnit(unit, f.unit) === 'wrong') {
       problems.push(`${f.label} dùng đơn vị "${text(unit)}", cần ${f.unit}. Trường này không được lấy.`)
-      continue
+      return
     }
     if (f.options) value = f.options.find((o) => o.value === value || norm(o.label) === norm(value))?.value ?? value
     fields[f.key] = f.text ? text(value) : value
   }
-  return { fields, count: Object.keys(fields).length, problems, notes: [] }
+  const head = rows.findIndex((r) => r.some((c) => norm(c) === 'giatri'))
+  if (head >= 0) {
+    const at = (n) => rows[head].findIndex((c) => norm(c) === n)
+    const [value, unit] = [at('giatri'), at('donvi')]
+    for (const cells of rows.slice(head + 1)) {
+      const found = cells.map(fieldOf).find(Boolean)
+      if (found) take(found.f, cells[value], cells[unit], false)
+    }
+    return { fields, count: Object.keys(fields).length, problems, notes }
+  }
+  // Biên bản tự do: một dòng có thể có nhiều mục, và "Vessel : ABC" có thể nằm chung một ô
+  const isLabel = (c) => typeof c === 'string' && (/:/.test(c) || Boolean(fieldOf(c)))
+  for (const cells of rows) {
+    cells.forEach((cell, i) => {
+      if (typeof cell !== 'string') return
+      const inline = cell.match(/^([^:]+):\s*(\S.*)$/s)
+      const found = fieldOf(inline ? inline[1] : cell)
+      if (!found) return
+      const before = found.f.key in fields
+      if (inline) take(found.f, inline[2], found.unit, true)
+      else {
+        const col = cells.findIndex((c, k) => k > i && text(c).replace(/^:$/, '') !== '')
+        if (col < 0 || isLabel(cells[col]) || (typeof cells[col] === 'string' && KNOWN_UNITS.has(norm(cells[col])))) return
+        take(found.f, cells[col], found.unit || cells[col + 1], true)
+      }
+      if (!before && found.f.key in fields && ['fd', 'md', 'ad'].includes(found.name)) notes.push(`${found.name[0].toUpperCase()}d được hiểu là ${found.f.en}, hãy kiểm tra dấu.`)
+    })
+  }
+  return { fields, count: Object.keys(fields).length, problems, notes }
 }
 
 /** Loại két suy từ tên sheet hoặc tên tệp, dùng khi bảng không có cột Loại */
@@ -236,6 +273,7 @@ function kindOf({ name, rows }) {
   if (norm(name) === 'ghichu') return null
   if (has(TABLES.hydro, rows, ['draft', 'displacement'])) return 'hydro'
   if (has(TABLES.tanks, rows, ['sounding', 'volume'])) return 'tanks'
+  if (has(TABLES.layout, rows, ['code', 'xStart', 'xEnd'])) return 'layout'
   return readInfo(rows).count >= 2 ? 'info' : null
 }
 
@@ -262,6 +300,7 @@ async function readSheets(file) {
 const NEEDED = {
   hydro: 'Draft, Displacement, TPC, LCF, MTC',
   tanks: 'Mã két, Loại, Sounding, Volume (hoặc các cột trim)',
+  layout: 'Mã két, Mạn, Đầu sau, Đầu trước, Đáy két, Đỉnh két, Mép trong, Mép ngoài',
 }
 
 /**
@@ -270,21 +309,43 @@ const NEEDED = {
  */
 export async function readShipFiles(files, only = null) {
   const out = { fields: {}, tables: {}, report: [] }
+  const blocks = [] // bảng thể tích và bảng hiệu chỉnh của két thường ở hai sheet khác nhau, nên ghép sau cùng
+  const votes = {}
   for (const file of files) {
     for (const sheet of await readSheets(file)) {
-      const kind = kindOf(sheet)
       const where = `${sheet.file}, sheet "${sheet.name}"`
+      const found = only && only !== 'tanks' ? [] : findBlocks(sheet.rows)
+      if (found.length) {
+        blocks.push(...found)
+        out.report.push({ type: 'ok', text: `${where}: đã đọc ${found.length} bảng ${found.some((b) => b.points) ? 'thể tích két' : found.some((b) => b.correction) ? 'hiệu chỉnh sounding theo trim' : 'thể tích két theo trim'}.` })
+        continue
+      }
+      const kind = kindOf(sheet)
       if (!kind || (only && kind !== only)) {
         if (norm(sheet.name) !== 'ghichu') out.report.push({ type: 'skip', text: `${where}: bỏ qua, ${kind ? 'không phải loại bảng đang tải' : 'không nhận ra dữ liệu'}.` })
         continue
       }
       const r = kind === 'info' ? readInfo(sheet.rows) : readTable(TABLES[kind], sheet.rows, sheet.name)
       const label = kind === 'info' ? `${r.count} thông số tàu` : `${TABLES[kind].label}, ${r.rows.length} dòng`
-      if (kind === 'info') Object.assign(out.fields, r.fields)
+      if (kind === 'info') for (const [k, value] of Object.entries(r.fields)) (votes[k] ??= []).push({ value, sheet: sheet.name })
       else if (!r.problems.length && r.rows.length) out.tables[kind] = [...(out.tables[kind] || []), ...r.rows]
       const bad = r.problems.length > 0
       out.report.push({ type: bad ? 'error' : 'ok', text: `${where}: ${bad ? r.problems.join(' ') : `đã đọc ${label}.`} ${r.notes.join(' ')}`.trim() })
     }
+  }
+  if (blocks.length) {
+    const { rows, notes, tanks } = mergeBlocks(blocks)
+    if (rows.length) out.tables.tanks = [...(out.tables.tanks || []), ...rows]
+    out.report.push({ type: rows.length ? 'ok' : 'error', text: `Bảng két: ${rows.length ? `đã ghép thành ${tanks} két.` : 'không ghép được két nào.'} ${notes.join(' ')}`.trim() })
+  }
+  // Các sheet ghi khác nhau: lấy giá trị xuất hiện nhiều nhất, và báo để người dùng kiểm tra
+  const id = (v) => (typeof v === 'number' ? String(v) : norm(v))
+  for (const [key, list] of Object.entries(votes)) {
+    const same = (a) => list.filter((b) => id(a.value) === id(b.value)).length
+    const best = list.reduce((a, b) => (same(b) > same(a) ? b : a))
+    out.fields[key] = best.value
+    const others = list.filter((b) => id(b.value) !== id(best.value))
+    if (others.length) out.report.push({ type: 'warn', text: `${ALL_FIELDS.find((f) => f.key === key).label}: các sheet ghi khác nhau, đang lấy "${best.value}" (sheet "${best.sheet}"), khác với ${others.map((b) => `"${b.value}" (sheet "${b.sheet}")`).join(', ')}. Hãy kiểm tra lại.` })
   }
   if (only && !out.tables[only] && !out.report.some((x) => x.type === 'error')) {
     out.report.push({ type: 'error', text: `Không tìm thấy ${TABLES[only].label.toLowerCase()}. Bảng cần có dòng tiêu đề với các cột: ${NEEDED[only]}.` })
@@ -299,6 +360,9 @@ const tableSheet = (def, rows) => {
   return [columns.map(columnTitle), ...rows.filter((r) => !isBlankRow(r)).map((r) => columns.map((c) => r[c.key] ?? ''))]
 }
 
+/** Chưa có bảng vị trí thì ghi sẵn mã các két, để người dùng chỉ việc điền số */
+const layoutRows = ({ layout = [], tanks }) => (layout.length ? layout : [...new Set(tanks.map((r) => String(r.code ?? '').trim()).filter(Boolean))].map((code) => ({ code })))
+
 const GUIDE = [
   ['Cách ghi bảng két (sheet Bang ket)'],
   ['Mỗi dòng là một mức sounding của một két. Bảng của mỗi két phải bắt đầu từ sounding 0.'],
@@ -308,6 +372,11 @@ const GUIDE = [
   ['Mã két', 'Tên két', 'Loại', 'Sounding (m)', 'Trim -1', 'Trim 0', 'Trim 1'],
   ['Rồi ghi ở sheet Thong so: trim dương trong bảng két là chúi lái hay chúi mũi.'],
   ['Trong một tàu, két này dùng kiểu 1 và két khác dùng kiểu 2 được.'],
+  [],
+  ['Cách ghi vị trí két (sheet Vi tri ket), không bắt buộc, chỉ dùng để vẽ hình bố trí chung'],
+  ['Mỗi két một dòng, mã két giống hệt sheet Bang ket. Lấy số từ bản vẽ bố trí chung (GA) hoặc Capacity Plan, đơn vị mét.'],
+  ['Mạn: P (trái), S (phải) hoặc C (giữa). Đầu sau, đầu trước: khoảng cách từ đường vuông góc lái AP, dương về mũi.'],
+  ['Đáy két, đỉnh két: cao độ từ ky. Mép trong, mép ngoài: khoảng cách từ mặt phẳng dọc tâm. Két giữa để mép trong là 0.'],
 ]
 
 /** Tệp hồ sơ tàu: tải lên lại được bằng cách 2. Hồ sơ trống cho ra tệp mẫu để điền */
@@ -319,7 +388,7 @@ export const shipSheets = ({ fields, tables }) => [
       f.options ? `Chọn một: ${f.options.map((o) => o.label).join(' / ')}${f.hint ? `. ${f.hint}` : ''}` : f.hint || (f.req ? 'Bắt buộc' : ''),
     ]),
   ]],
-  ...Object.values(TABLES).map((t) => [t.sheet, tableSheet(t, tables[t.key])]),
+  ...Object.values(TABLES).map((t) => [t.sheet, tableSheet(t, t.key === 'layout' ? layoutRows(tables) : tables[t.key])]),
   ['Ghi chu', GUIDE],
 ]
 

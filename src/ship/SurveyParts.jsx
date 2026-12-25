@@ -1,19 +1,29 @@
+import { useState } from 'react'
 import { AlertTriangle, Copy, Eye } from 'lucide-react'
 import { NumberField, TextField } from '../components/SampleEditor'
 import { TANK_CATEGORIES } from '../data/tankData'
 import { fmt, fmtSigned } from '../utils/draftCalc'
 import { STAGES, isOil, resultRows, showNumber } from './survey'
 import { MARKS } from './schema'
+import TankPlan from './TankSketch'
+import { fillOf } from './tankLayout'
 
 /** Nhập số đo của một đợt: mớn nước, tỷ trọng và két */
-export function Stage({ stage, onChange, result, tanks, otherLabel, onCopyTanks }) {
+export function Stage({ stage, onChange, result, tanks, layout, otherLabel, onCopyTanks, tanksOnly }) {
+  const [activeId, setActiveId] = useState(null)
+  const fills = Object.fromEntries(tanks.map((t, i) => [t.id, fillOf(t, stage.tanks[t.id], result.calc?.tankResults[i])]))
+  const goToTank = (id) => {
+    const row = document.getElementById(`tank-row-${id}`)
+    row.scrollIntoView({ block: 'center' })
+    row.querySelector('input').focus({ preventScroll: true })
+  }
   const setTank = (id, patch) => onChange({ tanks: { ...stage.tanks, [id]: { ...stage.tanks[id], ...patch } } })
   const setGroup = (c, patch) => onChange({ groups: { ...stage.groups, [c]: { ...stage.groups[c], ...patch } } })
   const categories = Object.keys(TANK_CATEGORIES).filter((c) => tanks.some((t) => t.category === c))
   const unread = tanks.filter((t) => (stage.tanks[t.id]?.value ?? '') === '')
   return (
     <>
-      <section>
+      {!tanksOnly && <section>
         <h3 className="ship-sub">Mớn nước và tỷ trọng</h3>
         <div className="grid-3">
           {MARKS.map((m) => (
@@ -23,7 +33,7 @@ export function Stage({ stage, onChange, result, tanks, otherLabel, onCopyTanks 
           <NumberField label="Khấu trừ khác (nếu có)" unit="MT" value={stage.other} onChange={(v) => onChange({ other: v })} />
           <TextField label="Thời điểm đo" type="datetime-local" value={stage.timestamp} onChange={(v) => onChange({ timestamp: v })} />
         </div>
-      </section>
+      </section>}
 
       {!tanks.length && <div className="alert alert-info">Chưa có két để nhập số đo. Hãy nhập bảng két ở bước Hồ sơ tàu.</div>}
       {tanks.length > 0 && <section>
@@ -40,6 +50,10 @@ export function Stage({ stage, onChange, result, tanks, otherLabel, onCopyTanks 
 
       {tanks.length > 0 && <section>
         <h3 className="ship-sub">Số đo két</h3>
+        <TankPlan
+          tanks={tanks} layout={layout} fills={fills} activeId={activeId} onPick={goToTank}
+          hint={`Bấm vào két để tới ô nhập số đo.${result.calc ? '' : ' Mức đầy đang tính tạm với độ chúi 0, vì chưa đủ số liệu của đợt đo.'}`}
+        />
         <div className="sample-row" style={{ marginBottom: 10 }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onCopyTanks}><Copy size={13} /> Chép số đo két từ đợt {otherLabel}</button>
           {unread.length > 0 && (
@@ -63,7 +77,7 @@ export function Stage({ stage, onChange, result, tanks, otherLabel, onCopyTanks 
                   <input className="input mono" inputMode="decimal" aria-label={`${t.code}, ${label}`} placeholder={placeholder} value={r[k] ?? ''} onChange={(e) => setTank(t.id, { [k]: e.target.value })} />
                 )
                 return (
-                  <tr key={t.id}>
+                  <tr key={t.id} id={`tank-row-${t.id}`} onFocus={() => setActiveId(t.id)}>
                     <td><strong>{t.code}</strong> <span className="field-hint">{t.name !== t.code && `${t.name}, `}{t.category}, tối đa {fmt(t.maxSounding, 2)} m</span></td>
                     <td>
                       <select className="select" aria-label={`${t.code}, kiểu đo`} value={r.mode || 'sounding'} onChange={(e) => setTank(t.id, { mode: e.target.value })}>

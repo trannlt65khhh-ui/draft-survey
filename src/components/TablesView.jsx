@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { RotateCcw, Upload } from 'lucide-react'
-import { fmt, interpolateTable, parseHydrostaticCSV } from '../utils/draftCalc'
+import { fmt, interpolateTable } from '../utils/draftCalc'
+import { parseHydroText } from '../utils/samples'
 import { TANK_CATEGORIES } from '../data/tankData'
 import HydroLookup from './HydroLookup'
 
@@ -17,7 +18,7 @@ export default function TablesView({
   const [subTab, setSubTab] = useState('hydro')
   const [showImport, setShowImport] = useState(false)
   const [csvText, setCsvText] = useState('')
-  const [importMsg, setImportMsg] = useState('')
+  const [importMsg, setImportMsg] = useState(null)
 
   const [selectedTankId, setSelectedTankId] = useState(tanks[0]?.id || 'FPT')
   const selectedTank = tanks.find((t) => t.id === selectedTankId) || tanks[0]
@@ -26,13 +27,16 @@ export default function TablesView({
   )
 
   const handleImportCSV = () => {
-    const parsed = parseHydrostaticCSV(csvText)
-    if (parsed.length < 2) {
-      setImportMsg('Không đủ dữ liệu hợp lệ. Định dạng mỗi dòng: Draft, Displacement, TPC, LCF, MTC')
+    const { rows, errors } = parseHydroText(csvText)
+    if (errors.length > 0 || rows.length < 2) {
+      setImportMsg({
+        type: 'danger',
+        text: errors.length > 0 ? errors.join(' ') : 'Không đủ dữ liệu hợp lệ. Định dạng mỗi dòng: Draft, Displacement, TPC, LCF, MTC',
+      })
       return
     }
-    setHydroTable(parsed)
-    setImportMsg(`Đã nhập thành công ${parsed.length} dòng bảng thủy tĩnh!`)
+    setHydroTable(rows)
+    setImportMsg({ type: 'success', text: `Đã nhập thành công ${rows.length} dòng bảng thủy tĩnh!` })
     setShowImport(false)
     setCsvText('')
   }
@@ -92,8 +96,8 @@ export default function TablesView({
       </div>
 
       {importMsg && (
-        <div className="alert alert-success">
-          <span>{importMsg}</span>
+        <div className={`alert ${importMsg.type === 'danger' ? 'alert-danger' : 'alert-success'}`} role="status">
+          <span>{importMsg.text}</span>
         </div>
       )}
 
@@ -267,7 +271,9 @@ export default function TablesView({
                 <tbody>
                   {cal.map((row, idx) => {
                     const next = cal[idx + 1]
-                    const inQuery = querySounding >= row.sounding && next && querySounding <= next.sounding
+                    const inQuery = next
+                      ? querySounding >= row.sounding && querySounding < next.sounding
+                      : querySounding >= row.sounding
                     return (
                       <tr
                         key={row.sounding}

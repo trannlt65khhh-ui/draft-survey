@@ -463,13 +463,19 @@ export const LESSON_BASIC_STEPS = [
   ...LESSON_CARGO_STEPS,
 ]
 
-/** Đọc số người dùng nhập; chấp nhận dấu phẩy thập phân (5,59) và dấu phẩy hàng nghìn khi có cả dấu chấm (1,234.5) */
+/** Đọc số người dùng nhập; hỗ trợ cả dấu thập phân (5,59 / 5.59) và dấu hàng nghìn (12.345,67 / 12,345.67 / 1,234,567) */
 export function parseAnswer(text) {
   let t = String(text ?? '').replace(/[\s−–]/g, (c) => (/\s/.test(c) ? '' : '-'))
   if (!t) return null
-  if (t.includes('.')) t = t.replace(/,/g, '')
-  else if ((t.match(/,/g) || []).length > 1) t = t.replace(/,/g, '')
-  else t = t.replace(',', '.')
+  if (t.includes('.') && t.includes(',')) {
+    t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '')
+  } else if ((t.match(/,/g) || []).length > 1) {
+    t = t.replace(/,/g, '')
+  } else if ((t.match(/\./g) || []).length > 1) {
+    t = t.replace(/\./g, '')
+  } else {
+    t = t.replace(',', '.')
+  }
   const n = Number(t)
   return Number.isFinite(n) ? n : null
 }

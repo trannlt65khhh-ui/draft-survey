@@ -67,7 +67,8 @@ export default function CalculationsView({
           <div className="calc-progress">
             <progress max={current.total} value={current.solvedCount} aria-label="Tiến độ" />
             <span>
-              Tự tính đúng <strong className="mono">{current.score}/{current.total}</strong> bước
+              Đã xong <strong className="mono">{current.solvedCount}/{current.total}</strong> · Tự tính đúng{' '}
+              <strong className="mono">{current.score}/{current.total}</strong> bước
             </span>
           </div>
           <div className="calc-convention">
@@ -80,7 +81,18 @@ export default function CalculationsView({
               style={{ width: 'auto' }}
               aria-label="Quy ước dấu LCF"
               value={vessel.lcfConvention}
-              onChange={(e) => setVessel((prev) => ({ ...prev, lcfConvention: e.target.value }))}
+              onChange={(e) => {
+                const next = e.target.value
+                if (
+                  next !== vessel.lcfConvention &&
+                  !confirm(
+                    'Đổi quy ước dấu LCF sẽ đổi dấu phép tính Hiệu chỉnh chúi lần 1 trên bảng thủy tĩnh hiện tại (chỉ đổi khi bảng của bạn dùng quy ước gốc ngược lại). Tiếp tục?'
+                  )
+                ) {
+                  return
+                }
+                setVessel((prev) => ({ ...prev, lcfConvention: next }))
+              }}
             >
               <option value="aft">LCF (+) về phía Lái</option>
               <option value="fwd">LCF (+) về phía Mũi</option>

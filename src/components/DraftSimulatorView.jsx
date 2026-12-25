@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useState, useEffect } from 'react'
+import { Suspense, lazy, useCallback, useRef, useState, useEffect } from 'react'
 import {
   Waves,
   Eye,
@@ -11,7 +11,6 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import { fmt } from '../utils/draftCalc'
-import { reveal } from '../utils/practiceSteps'
 import ShipSide2D from './ShipSide2D'
 
 // Three.js nặng, nên chỉ tải khi mở trang này
@@ -35,6 +34,51 @@ const STATIONS = [
   { key: 'ap', label: 'Lái Trái (AP)', short: 'AP', side: 'P', pos: 'aft' },
   { key: 'as', label: 'Lái Phải (AS)', short: 'AS', side: 'S', pos: 'aft' },
 ]
+
+/** Ô nhập số cục bộ để người dùng xóa/gõ tự do, chỉ định dạng & kẹp khoảng khi rời ô hoặc nhấn Enter */
+function FormattedDraftInput({ value, min, max, onCommit }) {
+  const [text, setText] = useState(Number(value).toFixed(2))
+  const [focused, setFocused] = useState(false)
+  const displayed = focused ? text : Number(value).toFixed(2)
+  const commit = (raw) => {
+    const n = Number(String(raw).replace(',', '.'))
+    if (Number.isFinite(n)) {
+      const clamped = Math.max(min, Math.min(max, n))
+      onCommit(Number(clamped.toFixed(2)))
+      setText(clamped.toFixed(2))
+    } else {
+      setText(Number(value).toFixed(2))
+    }
+  }
+  return (
+    <input
+      className="input mono"
+      type="number"
+      step="0.01"
+      min={min}
+      max={max}
+      value={displayed}
+      onFocus={() => {
+        setText(Number(value).toFixed(2))
+        setFocused(true)
+      }}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Number(e.target.value)
+        if (e.target.value !== '' && Number.isFinite(n) && n >= min && n <= max) {
+          onCommit(n)
+        }
+      }}
+      onBlur={() => {
+        setFocused(false)
+        commit(text)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+    />
+  )
+}
 
 /**
  * Kính lúp thước mớn nước hệ Mét (chuẩn IMO / Hàng hải: mỗi chữ số cao 10cm, khoảng cách giữa các số 10cm)
@@ -127,8 +171,15 @@ function DraftMarkLoupe({
 
         {/* Steel hull background */}
         <rect x="0" y="0" width={svgWidth} height={svgHeight} fill="url(#hullSteel)" />
-        {/* Boot-top anti-fouling red zone below ~mean */}
-        <rect x="0" y={yOf(actualDraft + 0.35)} width={svgWidth} height={svgHeight} fill="url(#hullBootTop)" opacity="0.65" />
+        {/* Boot-top anti-fouling red zone (fixed in quiz mode so it never leaks the answer) */}
+        <rect
+          x="0"
+          y={quizMode ? 0 : yOf(actualDraft + 0.35)}
+          width={svgWidth}
+          height={svgHeight}
+          fill="url(#hullBootTop)"
+          opacity={quizMode ? 0.45 : 0.65}
+        />
 
         {/* Subtle weld seams */}
         <line x1="0" y1={svgHeight * 0.28} x2={svgWidth} y2={svgHeight * 0.28} stroke="#475569" strokeWidth="1" opacity="0.35" />
@@ -260,7 +311,6 @@ export default function DraftSimulatorView({
   activeStage,
   stageData,
   stageCalc,
-  known,
   vessel,
   updateDraft,
   draftRange,
@@ -274,12 +324,14 @@ export default function DraftSimulatorView({
   const [selectedKey, setSelectedKey] = useState('fs')
   const [sideView, setSideView] = useState('S') // 'S' = Mạn phải (Starboard), 'P' = Mạn trái (Port)
   const [wavePhase, setWavePhase] = useState(0)
+  const wavePhaseRef = useRef(0)
   const [isWaving, setIsWaving] = useState(true)
 
   // Chế độ luyện đọc thước mớn nước
   const [quizMode, setQuizMode] = useState(false)
   const [quizTarget, setQuizTarget] = useState(6.34)
   const [quizGuess, setQuizGuess] = useState('')
+  const [quizError, setQuizError] = useState('')
   const [quizResult, setQuizResult] = useState(null)
 
   // Bộ lấy mẫu sóng đỉnh/đáy
@@ -290,10 +342,12 @@ export default function DraftSimulatorView({
   useEffect(() => {
     if (!isWaving) return
     let rafId
-    let start = performance.now()
+    let last = performance.now()
     const tick = (now) => {
-      const elapsed = (now - start) / 1000
-      setWavePhase(elapsed * 1.45)
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      wavePhaseRef.current += dt * 1.45
+      setWavePhase(wavePhaseRef.current)
       rafId = requestAnimationFrame(tick)
     }
     rafId = requestAnimationFrame(tick)
@@ -323,6 +377,7 @@ export default function DraftSimulatorView({
     const rand = Number((3.0 + Math.random() * 6.8).toFixed(2))
     setQuizTarget(rand)
     setQuizGuess('')
+    setQuizError('')
     setQuizResult(null)
     setQuizMode(true)
     setSamples([])
@@ -330,8 +385,12 @@ export default function DraftSimulatorView({
 
   const submitQuiz = (e) => {
     e.preventDefault()
-    const g = Number(quizGuess)
-    if (!Number.isFinite(g) || g <= 0) return
+    const g = Number(String(quizGuess).trim().replace(',', '.'))
+    if (!quizGuess.trim() || !Number.isFinite(g) || g <= 0) {
+      setQuizError('Hãy nhập một mớn nước hợp lệ lớn hơn 0 (VD: 6.34).')
+      return
+    }
+    setQuizError('')
     const diffCm = Math.abs(g - quizTarget) * 100
     let grade = 'Cần luyện thêm'
     let badge = 'badge-red'
@@ -345,9 +404,9 @@ export default function DraftSimulatorView({
     setQuizResult({ guess: g, target: quizTarget, diffCm, grade, badge })
   }
 
-  // Góc nghiêng ngang mặt cắt giữa tàu
+  // Góc nghiêng ngang mặt cắt giữa tàu (phóng đại trực quan để thấy rõ độ nghiêng trái/phải)
   const heelDiff = stageCalc.heelMid // + nghiêng Trái
-  const heelDeg = Math.max(-8, Math.min(8, Math.atan2(heelDiff, 27) * (180 / Math.PI) * 5))
+  const heelDeg = Math.max(-14, Math.min(14, Math.atan2(heelDiff, 27) * (180 / Math.PI) * 18))
 
   return (
     <div className="stack-md">
@@ -448,15 +507,21 @@ export default function DraftSimulatorView({
                 />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleTakeWaveSample}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={quizMode}
+                  title={quizMode ? 'Tắt trong chế độ luyện đọc mớn để không lộ đáp án' : 'Lấy mẫu mực nước tức thời'}
+                  onClick={handleTakeWaveSample}
+                >
                   <Plus size={14} /> Lấy mẫu sóng ({samples.length})
                 </button>
-                {samples.length > 0 && (
+                {samples.length > 0 && !quizMode && (
                   <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => setSamples([])}>
                     <Trash2 size={14} /> Xóa
                   </button>
                 )}
-                {avgSample !== null && (
+                {avgSample !== null && !quizMode && (
                   <span className="badge badge-blue mono">TB mẫu: {fmt(avgSample, 2)} m</span>
                 )}
               </div>
@@ -479,14 +544,11 @@ export default function DraftSimulatorView({
                       </span>
                     </div>
                     <div className="input-group" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        className="input mono"
-                        type="number"
-                        step="0.01"
+                      <FormattedDraftInput
+                        value={stageData.drafts[st.key]}
                         min={draftRange.min}
                         max={draftRange.max}
-                        value={Number(stageData.drafts[st.key]).toFixed(2)}
-                        onChange={(e) => updateDraft(st.key, Number(e.target.value))}
+                        onCommit={(val) => updateDraft(st.key, val)}
                       />
                       <span className="input-unit">m</span>
                     </div>
@@ -563,6 +625,12 @@ export default function DraftSimulatorView({
                       Đề mới
                     </button>
                   </div>
+                  {quizError && (
+                    <div className="alert alert-danger" role="alert">
+                      <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                      <span>{quizError}</span>
+                    </div>
+                  )}
                   {quizResult && (
                     <div
                       className={`alert ${
@@ -607,7 +675,7 @@ export default function DraftSimulatorView({
               <svg viewBox="0 0 280 124" style={{ width: '100%', display: 'block', background: '#eff6ff', borderRadius: 8, border: '1px solid #cbd5e1' }}>
                 <rect x="0" y="68" width="280" height="56" fill="#0284c7" opacity="0.35" />
                 <line x1="0" y1="68" x2="280" y2="68" stroke="#0284c7" strokeWidth="2" />
-                <g transform={`translate(140, 62) rotate(${heelDeg})`}>
+                <g transform={`translate(140, 62) rotate(${-heelDeg})`}>
                   <path d="M -68 -24 L 68 -24 L 62 24 Q 0 30 -62 24 Z" fill="#1e293b" stroke="#0f172a" strokeWidth="1.5" />
                   {[0, 1].map((tier) =>
                     [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4].map((row) => (
@@ -638,15 +706,15 @@ export default function DraftSimulatorView({
               <div className="grid-3" style={{ marginTop: 12 }}>
                 <div style={{ background: '#f8fafc', padding: 8, borderRadius: 7, textAlign: 'center', border: '1px solid #e2e8f0' }}>
                   <div style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>Mũi TB</div>
-                  <div className="mono" style={{ fontWeight: 700 }}>{reveal(known.fwdMean, `${fmt(stageCalc.fwdMean, 3)}m`)}</div>
+                  <div className="mono" style={{ fontWeight: 700 }}>{fmt(stageCalc.fwdMean, 3)}m</div>
                 </div>
                 <div style={{ background: '#f8fafc', padding: 8, borderRadius: 7, textAlign: 'center', border: '1px solid #e2e8f0' }}>
                   <div style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>Giữa TB</div>
-                  <div className="mono" style={{ fontWeight: 700 }}>{reveal(known.midMean, `${fmt(stageCalc.midMean, 3)}m`)}</div>
+                  <div className="mono" style={{ fontWeight: 700 }}>{fmt(stageCalc.midMean, 3)}m</div>
                 </div>
                 <div style={{ background: '#f8fafc', padding: 8, borderRadius: 7, textAlign: 'center', border: '1px solid #e2e8f0' }}>
                   <div style={{ fontSize: 10.5, color: '#64748b', fontWeight: 600 }}>Lái TB</div>
-                  <div className="mono" style={{ fontWeight: 700 }}>{reveal(known.aftMean, `${fmt(stageCalc.aftMean, 3)}m`)}</div>
+                  <div className="mono" style={{ fontWeight: 700 }}>{fmt(stageCalc.aftMean, 3)}m</div>
                 </div>
               </div>
             </div>

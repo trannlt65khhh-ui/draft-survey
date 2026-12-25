@@ -176,7 +176,7 @@ export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known,
         <div className="card-header">
           <h2 className="card-title">
             <Database size={16} color="#0284c7" />
-            Bảng thủy tĩnh chuẩn (1.025 MT/m³) · {hydroTable.length} mốc
+            Bảng thủy tĩnh chuẩn (1.025 t/m³) · {hydroTable.length} mốc
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <span className="badge badge-blue">Vùng QM Ban đầu</span>

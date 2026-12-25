@@ -33,6 +33,51 @@ const ZOOM_MIN = 0.6
 const ZOOM_MAX = 4
 const ZOOM_STEP = 0.4
 
+/** Ô nhập tỷ trọng cục bộ để gõ mượt, chỉ định dạng & kẹp khoảng khi rời ô hoặc nhấn Enter */
+function FormattedDensityInput({ value, onCommit }) {
+  const [text, setText] = useState(Number(value).toFixed(4))
+  const [focused, setFocused] = useState(false)
+  const displayed = focused ? text : Number(value).toFixed(4)
+  const commit = (raw) => {
+    const n = Number(String(raw).replace(',', '.'))
+    if (Number.isFinite(n)) {
+      const clamped = Math.max(0.998, Math.min(1.032, n))
+      onCommit(Number(clamped.toFixed(4)))
+      setText(clamped.toFixed(4))
+    } else {
+      setText(Number(value).toFixed(4))
+    }
+  }
+  return (
+    <input
+      className="input mono"
+      type="number"
+      step="0.0005"
+      min="0.998"
+      max="1.032"
+      value={displayed}
+      onFocus={() => {
+        setText(Number(value).toFixed(4))
+        setFocused(true)
+      }}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Number(e.target.value)
+        if (e.target.value !== '' && Number.isFinite(n) && n >= 0.998 && n <= 1.032) {
+          onCommit(n)
+        }
+      }}
+      onBlur={() => {
+        setFocused(false)
+        commit(text)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+    />
+  )
+}
+
 /**
  * Mô phỏng ống đong + Tỷ trọng kế Zeals (Draft Survey Hydrometer) có vạch chia phóng to
  * Tỷ trọng nhỏ (nước ngọt) -> Tỷ trọng kế chìm sâu hơn.
@@ -152,10 +197,11 @@ function HydrometerGauge({
           <g transform={`translate(0, ${hydroGroupTranslateY})`}>
             {/* Graduated Stem */}
             <rect x="89" y={stemMinY} width="12" height="132" rx="5" fill="#f8fafc" stroke="#475569" strokeWidth="1.2" />
-            {/* Stem fine ticks */}
-            {Array.from({ length: 8 }).map((_, idx) => {
+            {/* Stem fine ticks (clipped to graduated glass stem height) */}
+            {Array.from({ length: 7 }).map((_, idx) => {
               const d = 1.0 + idx * 0.005
               const y = waterSurfaceY + (d - 1.015) * stemPxPerUnit
+              if (y < stemMinY + 6 || y > stemMinY + 126) return null
               return (
                 <g key={d}>
                   <line x1="90" y1={y} x2="96" y2={y} stroke="#0f172a" strokeWidth={idx % 2 === 0 ? 1.2 : 0.7} />
@@ -392,6 +438,7 @@ export default function DensitySimulatorView({
   const [quizMode, setQuizMode] = useState(false)
   const [quizTarget, setQuizTarget] = useState(1.0165)
   const [quizGuess, setQuizGuess] = useState('')
+  const [quizError, setQuizError] = useState('')
   const [quizResult, setQuizResult] = useState(null)
 
   useEffect(() => {
@@ -409,12 +456,24 @@ export default function DensitySimulatorView({
   const meanSampleDensity = (samples.fwd + samples.mid + samples.aft) / 3
   // Hiệu chỉnh giãn nở thủy tinh tỷ trọng kế (hệ số soda-lime glass ~0.000025 / °C)
   const glassFactor = 1 - 0.000025 * (waterTemp - calTemp)
-  const finalRecommendedDensity = applyGlassCorr
-    ? Number((meanSampleDensity * glassFactor).toFixed(4))
-    : Number(meanSampleDensity.toFixed(4))
+  const apparentDensity = Number(meanSampleDensity.toFixed(4))
+  const trueDensity = Number((meanSampleDensity * glassFactor).toFixed(4))
+  const finalRecommendedDensity = applyGlassCorr ? trueDensity : apparentDensity
 
   const bobOffset = isBobbing ? Math.sin(bobPhase) * 0.00025 : 0
   const displayedDensity = quizMode ? quizTarget : samples[selectedPoint]
+
+  const WATER_PRESETS = [
+    { label: 'Nước ngọt (1.0000)', v: 1.0 },
+    { label: 'Cửa sông (1.0120)', v: 1.012 },
+    { label: 'Nước lợ (1.0180)', v: 1.018 },
+    { label: 'Biển chuẩn (1.0250)', v: 1.025 },
+  ]
+
+  const randomDensityStep = () => {
+    const stepCount = Math.round((1.032 - 0.998) / 0.0005)
+    return Number((0.998 + Math.floor(Math.random() * (stepCount + 1)) * 0.0005).toFixed(4))
+  }
 
   // Ảnh hưởng trực tiếp lên lượng giãn nước (MT)
   const dispTrimSW = stageCalc.dispTrimCorrected
@@ -440,11 +499,24 @@ export default function DensitySimulatorView({
   }
 
   const handleApplyPresetWater = (val) => {
-    setSamples({
-      fwd: Number((val - 0.0005).toFixed(4)),
-      mid: Number(val.toFixed(4)),
-      aft: Number((val + 0.0005).toFixed(4)),
-    })
+    const exact = Number(val.toFixed(4))
+    setSamples({ fwd: exact, mid: exact, aft: exact })
+    if (quizMode) {
+      setQuizMode(false)
+      setQuizResult(null)
+    }
+  }
+
+  const handleRandomSample = () => {
+    const rand = randomDensityStep()
+    if (quizMode) {
+      setQuizTarget(rand)
+      setQuizGuess('')
+      setQuizError('')
+      setQuizResult(null)
+    } else {
+      setSamples((prev) => ({ ...prev, [selectedPoint]: rand }))
+    }
   }
 
   const handleApplyToSurvey = () => {
@@ -452,17 +524,22 @@ export default function DensitySimulatorView({
   }
 
   const startNewQuiz = () => {
-    const rand = Number((1.002 + Math.random() * 0.027).toFixed(4))
+    const rand = randomDensityStep()
     setQuizTarget(rand)
     setQuizGuess('')
+    setQuizError('')
     setQuizResult(null)
     setQuizMode(true)
   }
 
   const submitQuiz = (e) => {
     e.preventDefault()
-    const g = Number(quizGuess)
-    if (!Number.isFinite(g) || g < 0.9 || g > 1.1) return
+    const g = Number(String(quizGuess).trim().replace(',', '.'))
+    if (!quizGuess.trim() || !Number.isFinite(g) || g < 0.9 || g > 1.1) {
+      setQuizError('Hãy nhập tỷ trọng hợp lệ trong khoảng 0.900 – 1.100 (VD: 1.0165).')
+      return
+    }
+    setQuizError('')
     const diff = Math.abs(g - quizTarget)
     let grade = 'Cần luyện thêm'
     if (diff <= 0.0006) grade = 'Xuất sắc (Chuẩn giám định)'
@@ -625,24 +702,23 @@ export default function DensitySimulatorView({
 
               <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: '#0f172a' }}>
-                  Môi trường nước cảng mẫu
+                  Kịch bản vùng nước cảng
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { label: 'Nước ngọt (1.000)', v: 1.0 },
-                    { label: 'Cửa sông (1.012)', v: 1.012 },
-                    { label: 'Nước lợ (1.018)', v: 1.018 },
-                    { label: 'Biển chuẩn (1.025)', v: 1.025 },
-                  ].map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => handleApplyPresetWater(p.v)}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                  {WATER_PRESETS.map((p) => {
+                    const isPresetActive = !quizMode && Math.abs(samples[selectedPoint] - p.v) < 1e-6
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        aria-pressed={isPresetActive}
+                        className={`btn btn-sm ${isPresetActive ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => handleApplyPresetWater(p.v)}
+                      >
+                        {p.label}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>
@@ -662,14 +738,9 @@ export default function DensitySimulatorView({
                       <Droplet size={13} color="#0284c7" />
                     </div>
                     <div className="input-group" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        className="input mono"
-                        type="number"
-                        step="0.0005"
-                        min="0.998"
-                        max="1.032"
-                        value={samples[pt.key].toFixed(4)}
-                        onChange={(e) => handleSampleChange(pt.key, Number(e.target.value))}
+                      <FormattedDensityInput
+                        value={samples[pt.key]}
+                        onCommit={(val) => handleSampleChange(pt.key, val)}
                       />
                       <span className="input-unit">t/m³</span>
                     </div>
@@ -679,39 +750,62 @@ export default function DensitySimulatorView({
             </div>
 
             {/* Temperature & Hydrometer Calibration */}
-            <div className="grid-3" style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', alignItems: 'end' }}>
-              <div className="field">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Thermometer size={12} /> Nhiệt độ mẫu nước
-                </label>
-                <div className="input-group">
+            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, alignItems: 'end' }}>
+                <div className="field">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Thermometer size={12} /> Nhiệt độ mẫu nước
+                  </label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      min="0"
+                      max="45"
+                      step="1"
+                      value={waterTemp}
+                      onChange={(e) => setWaterTemp(Number(e.target.value))}
+                    />
+                    <span className="input-unit">°C</span>
+                  </div>
+                </div>
+                <div className="field" style={{ minWidth: 220 }}>
+                  <label>Nhiệt độ chuẩn tỷ trọng kế</label>
+                  <select
+                    className="select mono"
+                    style={{ width: '100%' }}
+                    value={calTemp}
+                    onChange={(e) => setCalTemp(Number(e.target.value))}
+                  >
+                    <option value={15}>15°C (Zeal Standard)</option>
+                    <option value={20}>20°C (ISO Standard)</option>
+                  </select>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, paddingBottom: 8 }}>
                   <input
-                    className="input mono"
-                    type="number"
-                    min="0"
-                    max="45"
-                    step="1"
-                    value={waterTemp}
-                    onChange={(e) => setWaterTemp(Number(e.target.value))}
+                    type="checkbox"
+                    checked={applyGlassCorr}
+                    onChange={(e) => setApplyGlassCorr(e.target.checked)}
                   />
-                  <span className="input-unit">°C</span>
+                  Áp dụng hiệu chỉnh giãn nở thủy tinh
+                </label>
+              </div>
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 12px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>Tỷ trọng biểu kiến (Apparent Density)</div>
+                  <div className="mono" style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
+                    {fmt(apparentDensity, 4)} <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>t/m³</span>
+                  </div>
+                </div>
+                <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: '8px 12px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: '#0369a1' }}>
+                    Tỷ trọng thực (True Density · chuẩn {calTemp}°C)
+                  </div>
+                  <div className="mono" style={{ fontSize: 15.5, fontWeight: 800, color: '#0c4a6e' }}>
+                    {fmt(trueDensity, 4)} <span style={{ fontSize: 11, fontWeight: 600, color: '#0369a1' }}>t/m³</span>
+                  </div>
                 </div>
               </div>
-              <div className="field">
-                <label>Nhiệt độ chuẩn tỷ trọng kế</label>
-                <select className="select mono" value={calTemp} onChange={(e) => setCalTemp(Number(e.target.value))}>
-                  <option value={15}>15°C (Zeal Standard)</option>
-                  <option value={20}>20°C (ISO Standard)</option>
-                </select>
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 12, paddingBottom: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={applyGlassCorr}
-                  onChange={(e) => setApplyGlassCorr(e.target.checked)}
-                />
-                Hiệu chỉnh giãn nở thủy tinh
-              </label>
             </div>
 
             {/* Live Impact Summary */}
@@ -730,6 +824,12 @@ export default function DensitySimulatorView({
                   ) : (
                     'Ảnh hưởng tới lượng giãn nước sẽ hiện sau khi bạn tự tính bước hiệu chỉnh tỷ trọng.'
                   )}
+                  {Math.abs(finalRecommendedDensity - baseDensity) >= 0.00005 && (
+                    <>
+                      {' '}
+                      <strong>Chưa áp dụng mẫu mới — hãy bấm &quot;Áp dụng vào khảo sát&quot; ở trên để cập nhật.</strong>
+                    </>
+                  )}
                 </span>
               </div>
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onNavigate('drafts')}>
@@ -747,7 +847,10 @@ export default function DensitySimulatorView({
                 <Target size={16} color="#0d9488" />
                 Mô phỏng Tỷ trọng kế Zeals
               </h2>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleRandomSample}>
+                  <RotateCcw size={13} /> Tạo mẫu ngẫu nhiên
+                </button>
                 <button type="button" className="btn btn-secondary btn-sm" aria-pressed={large} onClick={() => setLarge((v) => !v)}>
                   {large ? <Minimize2 size={13} /> : <Maximize2 size={13} />} {large ? 'Thu gọn' : 'Mở lớn'}
                 </button>
@@ -760,28 +863,35 @@ export default function DensitySimulatorView({
                     {showMeniscusGuide ? 'Ẩn vạch gợi ý' : 'Hiện vạch'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={`btn btn-sm ${quizMode ? 'btn-secondary' : 'btn-teal'}`}
-                  onClick={() => {
-                    if (quizMode) {
-                      setQuizMode(false)
-                      setQuizResult(null)
-                    } else {
-                      startNewQuiz()
-                    }
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: '5px 9px',
+                    borderRadius: 7,
+                    border: `1px solid ${quizMode ? '#0d9488' : '#cbd5e1'}`,
+                    background: quizMode ? '#ccfbf1' : '#fff',
+                    color: quizMode ? '#0f766e' : '#334155',
+                    cursor: 'pointer',
                   }}
                 >
-                  {quizMode ? (
-                    <>
-                      <RotateCcw size={13} /> Thoát luyện
-                    </>
-                  ) : (
-                    <>
-                      <Target size={13} /> Luyện đọc
-                    </>
-                  )}
-                </button>
+                  <input
+                    type="checkbox"
+                    checked={quizMode}
+                    onChange={(e) => {
+                      if (e.target.checked) startNewQuiz()
+                      else {
+                        setQuizMode(false)
+                        setQuizResult(null)
+                        setQuizError('')
+                      }
+                    }}
+                  />
+                  Chế độ kiểm tra
+                </label>
               </div>
             </div>
 
@@ -823,6 +933,12 @@ export default function DensitySimulatorView({
                       Đề mới
                     </button>
                   </div>
+                  {quizError && (
+                    <div className="alert alert-danger" role="alert">
+                      <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                      <span>{quizError}</span>
+                    </div>
+                  )}
                   {quizResult && (
                     <div
                       className={`alert ${

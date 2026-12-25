@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Droplets, Thermometer, Ruler, Copy, CheckCircle2 } from 'lucide-react'
 import { TANK_CATEGORIES } from '../data/tankData'
 import { fmt, fmtSigned } from '../utils/draftCalc'
-import { reveal } from '../utils/practiceSteps'
 import ContainerShipGA from './ContainerShipGA'
 import TankTiles from './TankTiles'
 
@@ -16,11 +15,57 @@ const ALL_TABS = [
   { id: 'OT', label: 'Khác' },
 ]
 
+/** Ô nhập số có giới hạn khoảng an toàn khi rời ô hoặc nhấn Enter */
+function ClampedTankInput({ value, min, max, step, style, onCommit }) {
+  const [text, setText] = useState(String(value))
+  const [focused, setFocused] = useState(false)
+  const displayed = focused ? text : String(value)
+  const commit = (raw) => {
+    const n = Number(String(raw).replace(',', '.'))
+    if (Number.isFinite(n)) {
+      const clamped = Math.max(min, Math.min(max, n))
+      onCommit(clamped)
+      setText(String(clamped))
+    } else {
+      setText(String(value))
+    }
+  }
+  return (
+    <input
+      className="input mono"
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      style={style}
+      value={displayed}
+      onFocus={() => {
+        setText(String(value))
+        setFocused(true)
+      }}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Number(e.target.value)
+        if (e.target.value !== '' && Number.isFinite(n) && n >= min && n <= max) {
+          onCommit(n)
+        }
+      }}
+      onBlur={() => {
+        setFocused(false)
+        commit(text)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+      }}
+    />
+  )
+}
+
 /**
  * Mô phỏng mặt cắt dọc một két tàu với thước dây đo (Sounding Tape / Ullage Bob)
  * Mặt chất lỏng nghiêng thực tế theo độ chúi (True Trim) của tàu!
  */
-function TankCutawaySimulator({ tank, result, trueTrim, trimKnown, onUpdate }) {
+function TankCutawaySimulator({ tank, result, trueTrim, trimCorrM, onUpdate }) {
   const catMeta = TANK_CATEGORIES[tank.category] || TANK_CATEGORIES.OT
   const svgW = 280
   const svgH = 260
@@ -206,16 +251,15 @@ function TankCutawaySimulator({ tank, result, trueTrim, trimKnown, onUpdate }) {
 
         {/* Bottom Caption */}
         <text x={svgW / 2} y={svgH - 12} textAnchor="middle" fill="#94a3b8" fontSize="10.5" fontFamily="JetBrains Mono, monospace">
-          Trim tàu: {reveal(trimKnown, `${fmtSigned(trueTrim, 2)}m`)} · HC chúi ống đo: {reveal(trimKnown, `${fmtSigned(result.trimCorrM, 3)}m`)}
+          Trim tàu: {fmtSigned(trueTrim, 2)}m · HC chúi ống đo: {fmtSigned(trimCorrM, 3)}m
         </text>
       </svg>
 
       {/* Interactive Slider */}
       <div style={{ padding: '10px 14px', background: '#0f172a', borderTop: '1px solid #1e3a5f' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#cbd5e1', marginBottom: 4 }}>
-          <span>Kéo để mô phỏng mực {result.mode === 'ullage' ? 'Ullage' : 'Sounding'}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 11.5, color: '#cbd5e1', marginBottom: 4 }}>
           <span className="mono" style={{ color: '#fde047', fontWeight: 700 }}>
-            {fmt(result.rawVal, 2)} m → {fmt(result.volume, 1)} m³ → {fmt(result.weight, 1)} MT
+            Kéo mô phỏng Sounding: {fmt(result.correctedSounding, 3)} m → Thể tích: {fmt(result.volume, 2)} m³ → Khối lượng: {fmt(result.weight, 2)} MT
           </span>
         </div>
         <input
@@ -223,7 +267,7 @@ function TankCutawaySimulator({ tank, result, trueTrim, trimKnown, onUpdate }) {
           className="maritime-range"
           min="0"
           max={tank.maxSounding}
-          step="0.05"
+          step="0.01"
           value={result.rawVal}
           onChange={(e) => onUpdate(tank.id, { value: Number(e.target.value) })}
         />
@@ -236,7 +280,6 @@ export default function TankSimulatorView({
   activeStage,
   tanks,
   stageCalc,
-  known,
   updateTankReading,
   onCopyTanksFromOtherStage,
 }) {
@@ -250,47 +293,16 @@ export default function TankSimulatorView({
   const filteredTanks =
     filterCat === 'ALL' ? tanks : tanks.filter((t) => t.category === filterCat)
 
-  const groups = stageCalc.deductiblesByGroup
+  // Đồng bộ dữ liệu Trim & HC chúi từ Bước 03; mặc định an toàn nếu chưa có dữ liệu
+  const effectiveTrim = Number.isFinite(stageCalc.trueTrim) ? stageCalc.trueTrim : 0.6
+  const effectiveTrimCorr = Number.isFinite(stageCalc.trueTrim) ? selectedResult.trimCorrM : -0.05
+
   // Két của tàu do người dùng thêm không có tọa độ, nên không vẽ được lên sơ đồ bố trí
   const hasLayout = tanks.every((t) => Number.isFinite(t.xStart))
-  const hasOthers = tanks.some((t) => t.category === 'OT')
-  const categoryTabs = hasOthers ? ALL_TABS : ALL_TABS.filter((t) => t.id !== 'OT')
-
-  const groupCards = [
-    { key: 'ballast', label: 'Nước dằn (BW)', value: groups.ballast, color: '#0284c7', bg: '#e0f2fe' },
-    { key: 'freshWater', label: 'Nước ngọt (FW)', value: groups.freshWater, color: '#0d9488', bg: '#ccfbf1' },
-    { key: 'fuelOil', label: 'Dầu nặng (HFO)', value: groups.fuelOil, color: '#92400e', bg: '#fef3c7' },
-    { key: 'dieselOil', label: 'Dầu DO (MDO)', value: groups.dieselOil, color: '#c2410c', bg: '#ffedd5' },
-    { key: 'lubOil', label: 'Dầu nhờn (LO)', value: groups.lubOil, color: '#6d28d9', bg: '#ede9fe' },
-    ...(hasOthers ? [{ key: 'others', label: 'Khác', value: groups.others, color: '#475569', bg: '#f1f5f9' }] : []),
-    { key: 'total', label: 'Tổng khấu trừ', value: stageCalc.totalDeductibles, color: '#0b1e36', bg: '#e2e8f0' },
-  ]
+  const categoryTabs = ALL_TABS.filter((t) => t.id === 'ALL' || tanks.some((tk) => tk.category === t.id))
 
   return (
     <div className="stack-md">
-      {/* Group Totals Strip */}
-      <div className={`tank-group-strip ${hasOthers ? 'seven' : ''}`}>
-        {groupCards.map((gc) => (
-          <div
-            key={gc.key}
-            style={{
-              background: gc.key === 'total' ? '#0b1e36' : '#fff',
-              border: `1px solid ${gc.key === 'total' ? '#0b1e36' : '#e2e8f0'}`,
-              borderRadius: 10,
-              padding: '10px 12px',
-              boxShadow: '0 1px 2px rgba(15,23,42,0.05)',
-            }}
-          >
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: gc.key === 'total' ? '#bae6fd' : '#64748b', textTransform: 'uppercase' }}>
-              {gc.label}
-            </div>
-            <div className="mono nowrap" style={{ fontSize: 16, fontWeight: 800, color: gc.key === 'total' ? '#fff' : gc.color, marginTop: 2 }}>
-              {reveal(gc.key !== 'total' || known.totalDeductibles, fmt(gc.value, 1))} <span style={{ fontSize: 10.5, fontWeight: 600 }}>MT</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
       {/* Interactive Plan + Cutaway Simulator */}
       <div className="card">
           <div className="card-header">
@@ -340,12 +352,14 @@ export default function TankSimulatorView({
 
             {/* Category Legend */}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              {Object.entries(TANK_CATEGORIES).slice(0, hasOthers ? 6 : 5).map(([key, meta]) => (
-                <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                  <span style={{ width: 12, height: 12, borderRadius: 3, background: meta.color, display: 'inline-block' }} />
-                  <span>{meta.label}</span>
-                </div>
-              ))}
+              {Object.entries(TANK_CATEGORIES)
+                .filter(([key]) => tanks.some((t) => t.category === key))
+                .map(([key, meta]) => (
+                  <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                    <span style={{ width: 12, height: 12, borderRadius: 3, background: meta.color, display: 'inline-block' }} />
+                    <span>{meta.label}</span>
+                  </div>
+                ))}
             </div>
 
           </div>
@@ -412,32 +426,24 @@ export default function TankSimulatorView({
                 <div className="field">
                   <label>{selectedResult.mode === 'ullage' ? 'Ullage' : 'Sounding'} đọc được</label>
                   <div className="input-group">
-                    <input
-                      className="input mono"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={selectedTank.maxSounding}
+                    <ClampedTankInput
                       value={selectedResult.rawVal}
-                      onChange={(e) =>
-                        updateTankReading(selectedTank.id, { value: Number(e.target.value) })
-                      }
+                      min={0}
+                      max={selectedTank.maxSounding}
+                      step="0.01"
+                      onCommit={(val) => updateTankReading(selectedTank.id, { value: val })}
                     />
                     <span className="input-unit">m</span>
                   </div>
                 </div>
                 <div className="field">
                   <label>Tỷ trọng ở 15°C (SG)</label>
-                  <input
-                    className="input mono"
-                    type="number"
-                    step="0.001"
-                    min="0.7"
-                    max="1.1"
+                  <ClampedTankInput
                     value={selectedResult.sg15}
-                    onChange={(e) =>
-                      updateTankReading(selectedTank.id, { density: Number(e.target.value) })
-                    }
+                    min={0.7}
+                    max={1.1}
+                    step="0.001"
+                    onCommit={(val) => updateTankReading(selectedTank.id, { density: val })}
                   />
                 </div>
                 <div className="field">
@@ -445,16 +451,12 @@ export default function TankSimulatorView({
                     <Thermometer size={12} /> Nhiệt độ két
                   </label>
                   <div className="input-group">
-                    <input
-                      className="input mono"
-                      type="number"
-                      step="1"
-                      min="0"
-                      max="95"
+                    <ClampedTankInput
                       value={selectedResult.temp}
-                      onChange={(e) =>
-                        updateTankReading(selectedTank.id, { temp: Number(e.target.value) })
-                      }
+                      min={-10}
+                      max={120}
+                      step="1"
+                      onCommit={(val) => updateTankReading(selectedTank.id, { temp: val })}
                     />
                     <span className="input-unit">°C</span>
                   </div>
@@ -482,7 +484,7 @@ export default function TankSimulatorView({
                   Sounding quy đổi: <strong className="mono">{fmt(selectedResult.rawSounding, 3)} m</strong>
                 </span>
                 <span>
-                  Hiệu chỉnh chúi: <strong className="mono">{reveal(known.trueTrim, `${fmtSigned(selectedResult.trimCorrM, 3)} m`)}</strong>
+                  Hiệu chỉnh chúi: <strong className="mono">{fmtSigned(effectiveTrimCorr, 3)} m</strong>
                 </span>
                 <span>
                   Thể tích nội suy: <strong className="mono">{fmt(selectedResult.volume, 2)} m³</strong>
@@ -501,8 +503,8 @@ export default function TankSimulatorView({
           <TankCutawaySimulator
             tank={selectedTank}
             result={selectedResult}
-            trueTrim={stageCalc.trueTrim}
-            trimKnown={known.trueTrim}
+            trueTrim={effectiveTrim}
+            trimCorrM={effectiveTrimCorr}
             onUpdate={updateTankReading}
           />
           <div className="card">
@@ -582,7 +584,7 @@ export default function TankSimulatorView({
                 <th>Loại</th>
                 <th>Kiểu đo</th>
                 <th className="num">Số đo (m)</th>
-                <th className="num">S. hiệu chỉnh (m)</th>
+                <th className="num">Sounding HC (m)</th>
                 <th className="num">Thể tích (m³)</th>
                 <th className="num">SG@15°C</th>
                 <th className="num">T (°C)</th>
@@ -615,15 +617,13 @@ export default function TankSimulatorView({
                       <span className="badge badge-slate">{r.mode === 'ullage' ? 'Ullage' : 'Sounding'}</span>
                     </td>
                     <td className="num" onClick={(e) => e.stopPropagation()}>
-                      <input
-                        className="input mono"
-                        type="number"
-                        step="0.05"
-                        min="0"
-                        max={tank.maxSounding}
-                        style={{ width: 78, padding: '4px 6px', textAlign: 'right' }}
+                      <ClampedTankInput
                         value={r.rawVal}
-                        onChange={(e) => updateTankReading(tank.id, { value: Number(e.target.value) })}
+                        min={0}
+                        max={tank.maxSounding}
+                        step="0.05"
+                        style={{ width: 78, padding: '4px 6px', textAlign: 'right' }}
+                        onCommit={(val) => updateTankReading(tank.id, { value: val })}
                       />
                     </td>
                     <td className="num">{fmt(r.correctedSounding, 3)}</td>
@@ -639,7 +639,7 @@ export default function TankSimulatorView({
               })}
               <tr className="row-total">
                 <td colSpan={9}>Tổng khấu trừ toàn tàu (kể cả khấu trừ khác: {fmt(stageCalc.otherDeductible, 1)} MT)</td>
-                <td className="num">{reveal(known.totalDeductibles, `${fmt(stageCalc.totalDeductibles, 2)} MT`)}</td>
+                <td className="num">{fmt(stageCalc.totalDeductibles, 2)} MT</td>
               </tr>
             </tbody>
           </table>

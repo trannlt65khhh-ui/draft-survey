@@ -212,7 +212,8 @@ export default function ConstantLessonView({
           <div className="calc-progress">
             <progress max={current.total} value={current.solvedCount} aria-label="Tiến độ" />
             <span>
-              Tự tính đúng <strong className="mono">{current.score}/{current.total}</strong> bước
+              Đã xong <strong className="mono">{current.solvedCount}/{current.total}</strong> · Tự tính đúng{' '}
+              <strong className="mono">{current.score}/{current.total}</strong> bước
             </span>
           </div>
           <div className="field-hint">

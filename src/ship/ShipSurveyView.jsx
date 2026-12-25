@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FilePlus2, FileText, Keyboard, Upload } from 'lucide-react'
 import './ship.css'
 import { NumberField, TextField } from '../components/SampleEditor'
@@ -6,11 +6,13 @@ import DataGrid from './DataGrid'
 import ShipLookup from './ShipLookup'
 import ShipReport from './ShipReport'
 import TrimColumns from './TrimColumns'
+import { TankPlaces } from './TankSketch'
 import { Results, Stage } from './SurveyParts'
 import { downloadSheets, readShipFiles, shipSheets } from './excel'
-import { ALL_FIELDS, TABLES, columnsOf, emptyShip, trimsOf, validateShip } from './schema'
-import { INFO_TEXTS, STAGES, evaluateSurvey, newSurvey, surveySheets } from './survey'
-import { KEY, newWork } from './work'
+import { ALL_FIELDS, TABLES, columnsOf, emptyShip, trimsOf } from './schema'
+import { INFO_TEXTS, STAGES, newSurvey, surveySheets } from './survey'
+import { useShip } from './useShip'
+import { newWork } from './work'
 
 const STEPS = [
   ['ship', '1. Hồ sơ tàu'],
@@ -39,25 +41,12 @@ function UploadButton({ children, onFiles, multiple, primary }) {
   )
 }
 
-export default function ShipSurveyView({ work, setWork }) {
+export default function ShipSurveyView({ work, setWork, saveError }) {
   const { mode, step, ship, survey } = work
   const [report, setReport] = useState([])
-  const [saveError, setSaveError] = useState('')
-  const check = useMemo(() => validateShip(ship), [ship])
-  const result = useMemo(() => check.engine && evaluateSurvey(check.engine, survey), [check, survey])
+  const [tankId, setTankId] = useState(null) // két đang chọn trên sơ đồ
+  const { check, result, tanks: stageTanks, layout } = useShip(work)
   const filled = ALL_FIELDS.some((f) => ship.fields[f.key] !== '') || ship.tables.hydro.length > 0 || ship.tables.tanks.length > 0
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem(KEY, JSON.stringify(work))
-        setSaveError('')
-      } catch {
-        setSaveError('Bộ nhớ của trình duyệt đã đầy nên phần đang nhập không được giữ lại khi đóng trang. Hãy tải hồ sơ tàu và kết quả ra Excel.')
-      }
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [work])
 
   const patch = (p) => setWork((w) => ({ ...w, ...p }))
   const setField = (key, value) => setWork((w) => ({ ...w, ship: { ...w.ship, fields: { ...w.ship.fields, [key]: value } } }))
@@ -92,7 +81,7 @@ export default function ShipSurveyView({ work, setWork }) {
       }
       setWork((w) => {
         const base = other ? emptyShip() : w.ship
-        return { ...w, ship: { fields: { ...base.fields, ...r.fields }, tables: { ...base.tables, ...r.tables } }, survey: other ? newSurvey() : w.survey }
+        return { ...w, ship: { ...base, fields: { ...base.fields, ...r.fields }, tables: { ...base.tables, ...r.tables } }, survey: other ? newSurvey() : w.survey }
       })
     } catch (err) {
       fail(err)
@@ -128,7 +117,7 @@ export default function ShipSurveyView({ work, setWork }) {
     return (
       <div className="ship-table">
         <div className="sample-row">
-          <strong>{def.label} *</strong>
+          <strong>{def.label}{def.optional ? ' (không bắt buộc)' : ' *'}</strong>
           <span className="field-hint">{rows.length ? `${rows.length} dòng` : 'Chưa có'}</span>
           <UploadButton onFiles={(files) => uploadTable(key, files)} multiple>{`Tải ${def.label.toLowerCase()}`}</UploadButton>
         </div>
@@ -147,7 +136,6 @@ export default function ShipSurveyView({ work, setWork }) {
 
   // Mọi bước đều mở được. Hồ sơ chưa đủ thì vẫn nhập được số đo, chỉ chưa tính
   const reporting = step === 'report'
-  const stageTanks = result ? result.tanks : check.lookup.tanks
   const stageResult = result ? result.stages[step] : { calc: null, missing: [], errors: [] }
   const gaps = [...check.errors, ...check.missing].map((t) => t.replace(/\.$/, ''))
   const exportSurvey = () => downloadSheets(surveySheets(check.engine.fields, survey, result), `KhaoSat_${ship.fields.name}_${survey.info.date}`).catch(fail)
@@ -216,6 +204,13 @@ export default function ShipSurveyView({ work, setWork }) {
                   {tableBlock('tanks', 'Các cột: Mã két, Tên két, Loại (BW, FW, FO, DO, LO, OT), Sounding, Volume, Vị trí ống đo (từ giữa két, dương về lái, có thể trống). Két có thể tích theo độ chúi thì thay cột Volume bằng các cột trim, ví dụ -1, 0, 1 (m).')}
                   {trimsOf(ship.tables.tanks).length > 0 && <div className="grid-2">{ALL_FIELDS.filter((f) => f.tank).map(fieldInput)}</div>}
                 </section>
+                {tableBlock('layout', 'Để hình bố trí chung vẽ đúng như tàu. Bấm Tải hồ sơ tàu để lấy tệp có sẵn mã các két ở sheet Vi tri ket, điền số từ bản vẽ GA rồi tải lên lại. Chưa có bảng này thì vị trí được đoán theo tên két.')}
+                {stageTanks.length > 0 && (
+                  <TankPlaces
+                    tanks={stageTanks} waiting={new Set(ship.tables.tanks.map((r) => String(r.code ?? '').trim()).filter(Boolean)).size - stageTanks.length} layout={layout} activeId={tankId} onPick={setTankId}
+                    onChange={(places) => setWork((w) => ({ ...w, ship: { ...w.ship, places } }))}
+                  />
+                )}
                 {check.errors.length > 0 && (
                   <div className="alert alert-danger" role="alert"><AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} /><ul className="sample-issues" style={{ margin: 0 }}>{check.errors.map((t) => <li key={t}>{t}</li>)}</ul></div>
                 )}
@@ -257,7 +252,7 @@ export default function ShipSurveyView({ work, setWork }) {
               </div>
             )}
             <Stage
-              stage={survey.stages[step]} result={stageResult} tanks={stageTanks} otherLabel={STAGES[other].toLowerCase()}
+              stage={survey.stages[step]} result={stageResult} tanks={stageTanks} layout={layout} otherLabel={STAGES[other].toLowerCase()}
               onChange={(p) => setStage(step, p)}
               onCopyTanks={() => confirm(`Thay số đo két đợt này bằng số đo đợt ${STAGES[other].toLowerCase()}?`) && setStage(step, { tanks: survey.stages[other].tanks, groups: survey.stages[other].groups })}
             />

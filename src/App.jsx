@@ -15,12 +15,13 @@ import {
   RotateCcw,
   FilePlus2,
   AlertTriangle,
+  LogIn,
 } from 'lucide-react'
 import { DEFAULT_HYDROSTATIC_TABLE } from './data/hydrostaticData'
 import { DEFAULT_TANKS } from './data/tankData'
 import { SCENARIOS } from './data/scenarios'
-import { downloadJSON, isHydroEstimated, readSource } from './utils/samples'
-import { calculateSurveyStage, calculateSummary, fmt, fmtSigned } from './utils/draftCalc'
+import { downloadJSON, hydroToText, isHydroEstimated, parseHydroText, readSource } from './utils/samples'
+import { calculateSurveyStage, calculateSummary, fmt } from './utils/draftCalc'
 import {
   EMPTY_PRACTICE,
   LESSON_BASIC_STEPS,
@@ -31,7 +32,6 @@ import {
   evaluateSteps,
   lightScopeOf,
   loadedScopeOf,
-  reveal,
 } from './utils/practiceSteps'
 import OverviewView from './components/OverviewView'
 import DensitySimulatorView from './components/DensitySimulatorView'
@@ -42,10 +42,14 @@ import ConstantLessonView from './components/ConstantLessonView'
 import TablesView from './components/TablesView'
 import ReportView from './components/ReportView'
 import ShipSurveyView from './ship/ShipSurveyView'
-import { loadWork } from './ship/work'
+import ShipTanks from './ship/ShipTanks'
+import { loadWork, useSavedWork } from './ship/work'
+import AuthModal from './components/AuthModal'
+import QuickTablesBar from './components/QuickTablesBar'
+import { ROLE_LABELS, initialsOf, loadSession, logoutUser } from './utils/auth'
 
 const NAV_KEY = 'draft_survey_nav_hidden'
-const STORAGE_KEY = 'draft_survey_pro_state_v2' // v2: bộ két tàu container, ID két khác v1
+const STORAGE_KEY = 'draft_survey_pro_state_v3' // v3: bộ 15 két gọn nhẹ (APT, FWP/S, DO, FOP/S, WB1-4 P/S, FPT)
 
 const NAV_ITEMS = [
   { id: 'profile', label: 'Nhập hồ sơ tàu', icon: FilePlus2, step: 'Mới' },
@@ -121,6 +125,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('drafts')
   const [activeStage, setActiveStage] = useState('initial') // 'initial' | 'final'
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [user, setUser] = useState(loadSession)
+  const [authOpen, setAuthOpen] = useState(false)
   const [navHidden, setNavHidden] = useState(() => {
     try { return localStorage.getItem(NAV_KEY) === '1' } catch { return false }
   })
@@ -130,7 +136,11 @@ export default function App() {
     setNavHidden(!navHidden)
     try { localStorage.setItem(NAV_KEY, navHidden ? '0' : '1') } catch { /* không lưu được thì chỉ mất ghi nhớ */ }
   }
-  const isOwnShip = activeTab === 'profile' // trang này có tàu và kết quả riêng, không hiện số của tàu mẫu
+  const saveError = useSavedWork(shipWork)
+  const [sampleTanks, setSampleTanks] = useState(false) // mục Đo két: người dùng chọn xem lại tàu mẫu
+  const hasOwnTanks = shipWork.ship.tables.tanks.length > 0
+  const ownTanks = activeTab === 'tanks' && hasOwnTanks && !sampleTanks
+  const isOwnShip = activeTab === 'profile' || ownTanks // trang này có tàu và kết quả riêng, không hiện số của tàu mẫu
 
   // Save changes to localStorage
   useEffect(() => {
@@ -274,17 +284,29 @@ export default function App() {
       checkStageTanks(parsed.initial || initialStage, 'Đợt Ban đầu', nextTanks) ||
       checkStageTanks(parsed.final || finalStage, 'Đợt Cuối', nextTanks)
     if (problem) throw new Error(`Không mở được file. ${problem}`)
+    let nextHydro = null
+    if (Array.isArray(parsed.hydroTable) && parsed.hydroTable.length > 0) {
+      const checkedHydro = parseHydroText(hydroToText(parsed.hydroTable))
+      if (checkedHydro.errors.length) {
+        throw new Error(`Không mở được file. ${checkedHydro.errors[0]}`)
+      }
+      nextHydro = checkedHydro.rows
+    } else if (nextSource || source) {
+      nextHydro = nextSource?.hydroTable || DEFAULT_HYDROSTATIC_TABLE
+    }
+    if (parsed.vessel) {
+      const lbp = Number(parsed.vessel.lbp)
+      if (!Number.isFinite(lbp) || lbp <= 0) {
+        throw new Error('Không mở được file: thông số LBP của tàu không hợp lệ.')
+      }
+    }
+    if (nextHydro) setHydroTable(nextHydro)
+    if (parsed.vessel) setVessel({ ...SCENARIOS[0].vessel, ...parsed.vessel })
+    if (parsed.initial) setInitialStage({ ...SCENARIOS[0].initial, ...parsed.initial })
+    if (parsed.final) setFinalStage({ ...SCENARIOS[0].final, ...parsed.final })
     setSource(nextSource)
     setPractice({ ...EMPTY_PRACTICE, ...parsed.practice })
     setSessionId((n) => n + 1)
-    if (parsed.vessel) setVessel(parsed.vessel)
-    if (parsed.initial) setInitialStage(parsed.initial)
-    if (parsed.final) setFinalStage(parsed.final)
-    if (Array.isArray(parsed.hydroTable) && parsed.hydroTable.length > 1) {
-      setHydroTable(parsed.hydroTable)
-    } else if (nextSource || source) {
-      setHydroTable(nextSource?.hydroTable || DEFAULT_HYDROSTATIC_TABLE)
-    }
   }
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0]
@@ -356,6 +378,22 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
+          <button type="button" className="sidebar-account" onClick={() => setAuthOpen(true)}>
+            {user ? (
+              <>
+                <span className="auth-avatar sm">{initialsOf(user.name)}</span>
+                <span className="sidebar-account-text">
+                  <strong>{user.name}</strong>
+                  <small>{ROLE_LABELS[user.role] || 'Học viên'}</small>
+                </span>
+              </>
+            ) : (
+              <>
+                <LogIn size={15} />
+                <span>Đăng nhập / Đăng ký</span>
+              </>
+            )}
+          </button>
           <div className="sidebar-vessel-name">{vessel.name}</div>
           <div>IMO {vessel.imo} · LBP {fmt(vessel.lbp, 1)} m</div>
           <div style={{ marginTop: 8 }}>
@@ -392,59 +430,57 @@ export default function App() {
             <h1 className="topbar-title" style={{ margin: 0 }}>
               {currentNav.label}
             </h1>
-            {!isOwnShip && <span className={`stage-badge ${activeStage}`}>
+            {(!isOwnShip || ownTanks) && <span className={`stage-badge ${activeStage}`}>
               {activeStage === 'initial' ? '● Ban đầu (Initial)' : '● Cuối cùng (Final)'}
             </span>}
           </div>
 
-          {!isOwnShip && <div className="topbar-actions">
-            <span className="badge badge-slate">
-              {vessel.operation === 'loading' ? 'Xếp hàng' : 'Dỡ hàng'} · ρ={fmt(stageData.dockDensity, 3)}
-            </span>
+          <div className="topbar-actions">
+            {!isOwnShip && (
+              <>
+                <span className="badge badge-slate">
+                  {vessel.operation === 'loading' ? 'Xếp hàng' : 'Dỡ hàng'} · ρ={fmt(stageData.dockDensity, 3)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => navigateTab('report')}
+                >
+                  <FileText size={14} /> Xem &amp; Xuất báo cáo
+                </button>
+              </>
+            )}
             <button
               type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => navigateTab('report')}
+              className={user ? 'auth-user-chip' : 'btn btn-secondary btn-sm'}
+              onClick={() => setAuthOpen(true)}
             >
-              <FileText size={14} /> Xem &amp; Xuất báo cáo
+              {user ? (
+                <>
+                  <span className="auth-avatar sm">{initialsOf(user.name)}</span>
+                  <span className="auth-user-chip-name">{user.name}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn size={14} /> Đăng nhập
+                </>
+              )}
             </button>
-          </div>}
+          </div>
         </header>
 
-        {/* Live KPI Strip */}
-        {!isOwnShip && <section className="kpi-strip">
-          <div className="kpi-card">
-            <div className="kpi-label">QM ({activeStage === 'initial' ? 'Ban đầu' : 'Cuối'})</div>
-            <div className="kpi-value">{reveal(stageKnown.quarterMean, `${fmt(stageCalc.quarterMean, 3)} m`)}</div>
-            <div className="kpi-sub">{stageKnown.quarterMean ? 'Mean of Means' : 'Chưa tính'}</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Độ chúi thực (Trim)</div>
-            <div className="kpi-value">{reveal(stageKnown.trueTrim, `${fmtSigned(stageCalc.trueTrim, 2)} m`)}</div>
-            <div className="kpi-sub">
-              {!stageKnown.trueTrim ? 'Chưa tính' : stageCalc.trueTrim > 0.01 ? 'Chúi lái (Stern)' : stageCalc.trueTrim < -0.01 ? 'Chúi mũi (Head)' : 'Cân bằng'}
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Khấu trừ két</div>
-            <div className="kpi-value">{reveal(stageKnown.totalDeductibles, `${fmt(stageCalc.totalDeductibles, 1)} MT`)}</div>
-            <div className="kpi-sub">BW + FW + FO/DO/LO</div>
-          </div>
-          <div className="kpi-card">
-            <div className="kpi-label">Hằng số (Constant)</div>
-            <div className="kpi-value">{reveal(known.summary.constant, `${fmt(summary.calculatedConstant, 1)} MT`)}</div>
-            <div className="kpi-sub">Khai báo: {fmt(summary.declaredConstant, 0)} MT</div>
-          </div>
-          <div className="kpi-card highlight">
-            <div>
-              <div className="kpi-label">Khối lượng hàng</div>
-              <div className="kpi-value">{reveal(known.summary.cargoWeight, `${fmt(summary.cargoWeight, 1)} MT`)}</div>
-            </div>
-            <div className="kpi-sub">
-              So B/L: {reveal(known.summary.blDiffPct, `${fmtSigned(summary.blDiffPct, 2)}%`)}
-            </div>
-          </div>
-        </section>}
+        {/* Quick Collapsible Tank & Hydrostatic Table Bars */}
+        {!isOwnShip && (
+          <QuickTablesBar
+            tanks={tanks}
+            hydroTable={hydroTable}
+            vessel={vessel}
+            initialCalc={initialCalc}
+            finalCalc={finalCalc}
+            known={known}
+            onOpenFullTables={() => navigateTab('tables')}
+          />
+        )}
 
         <main className="content">
           {hydroEstimated && !isOwnShip && (
@@ -457,7 +493,7 @@ export default function App() {
           )}
 
           {activeTab === 'profile' && (
-            <ShipSurveyView work={shipWork} setWork={setShipWork} />
+            <ShipSurveyView work={shipWork} setWork={setShipWork} saveError={saveError} />
           )}
 
           {activeTab === 'overview' && (
@@ -472,6 +508,7 @@ export default function App() {
               finalCalc={finalCalc}
               summary={summary}
               known={known}
+              tanks={tanks}
               onLoadScenario={handleLoadScenario}
               current={{ vessel, initial: initialStage, final: finalStage, hydroTable, tanks: source?.tanks, hydroEstimated }}
               source={source}
@@ -495,7 +532,6 @@ export default function App() {
               activeStage={activeStage}
               stageData={stageData}
               stageCalc={stageCalc}
-              known={stageKnown}
               vessel={vessel}
               updateDraft={updateDraft}
               draftRange={draftRange}
@@ -504,13 +540,23 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'tanks' && (
+          {activeTab === 'tanks' && hasOwnTanks && (
+            <div className="seg-tabs" style={{ marginBottom: 16, width: 'fit-content' }}>
+              <button type="button" className={`seg-tab ${ownTanks ? 'active' : ''}`} aria-pressed={ownTanks} onClick={() => setSampleTanks(false)}>Tàu của tôi{shipWork.ship.fields.name && `: ${shipWork.ship.fields.name}`}</button>
+              <button type="button" className={`seg-tab ${ownTanks ? '' : 'active'}`} aria-pressed={!ownTanks} onClick={() => setSampleTanks(true)}>Tàu mẫu để luyện tập</button>
+            </div>
+          )}
+
+          {ownTanks && (
+            <ShipTanks work={shipWork} setWork={setShipWork} stage={activeStage} onOpenShip={(step) => { setShipWork((w) => ({ ...w, step })); navigateTab('profile') }} />
+          )}
+
+          {activeTab === 'tanks' && !ownTanks && (
             <TankSimulatorView
               key={sessionId}
               activeStage={activeStage}
               tanks={tanks}
               stageCalc={stageCalc}
-              known={stageKnown}
               updateTankReading={updateTankReading}
               onCopyTanksFromOtherStage={handleCopyTanksFromOtherStage}
             />
@@ -577,6 +623,21 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <AuthModal
+        open={authOpen}
+        user={user}
+        onClose={() => setAuthOpen(false)}
+        onAuthSuccess={(account) => {
+          setUser(account)
+          setAuthOpen(false)
+        }}
+        onLogout={() => {
+          logoutUser()
+          setUser(null)
+        }}
+        onApplySurveyor={(surveyorName) => setVessel((prev) => ({ ...prev, surveyor: surveyorName }))}
+      />
     </div>
   )
 }

@@ -33,6 +33,7 @@ export default function OverviewView({
   finalCalc,
   summary,
   known,
+  tanks = DEFAULT_TANKS,
   onLoadScenario,
   current,
   source,
@@ -77,39 +78,53 @@ export default function OverviewView({
       num: 1,
       id: 'overview',
       title: 'Thông số tàu',
-      desc: 'LBP, Lightship, lF/lM/lA, mật độ nước',
+      desc: 'LBP, Lightship, lF/lM/lA, kịch bản',
       icon: Ship,
     },
     {
       num: 2,
+      id: 'density',
+      title: 'Đo tỷ trọng nước',
+      desc: 'Tỷ trọng kế Zeals & hiệu chỉnh mẫu nước',
+      icon: FlaskConical,
+    },
+    {
+      num: 3,
       id: 'drafts',
       title: 'Đọc 6 mớn nước',
       desc: 'Quan sát mạn tàu & kính lúp thước mớn',
       icon: Compass,
     },
     {
-      num: 3,
+      num: 4,
       id: 'tanks',
       title: 'Đo két nước / dầu',
       desc: 'Sounding / Ullage & hiệu chỉnh nhiệt độ',
       icon: Droplets,
     },
     {
-      num: 4,
+      num: 5,
       id: 'calculations',
       title: 'Tính & hiệu chỉnh',
       desc: 'Tự tính QM, Trim 1/2, tỷ trọng, Constant',
       icon: Calculator,
     },
     {
-      num: 5,
+      num: 6,
       id: 'constant',
       title: 'Bài học hằng số',
       desc: 'Tìm Constant rồi tính trọng lượng hàng',
       icon: GraduationCap,
     },
     {
-      num: 6,
+      num: 7,
+      id: 'tables',
+      title: 'Bảng thủy tĩnh & két',
+      desc: 'Tra nhanh, nội suy & nhập CSV',
+      icon: Database,
+    },
+    {
+      num: 8,
       id: 'report',
       title: 'Xuất biên bản',
       desc: 'Báo cáo A4, in PDF, CSV & JSON',
@@ -128,8 +143,82 @@ export default function OverviewView({
     )
   }
 
+  const stageCalc = activeStage === 'initial' ? initialCalc : finalCalc
+  const stageKnown = known[activeStage]
+  const groups = stageCalc.deductiblesByGroup
+  const hasLO = tanks.some((t) => t.category === 'LO')
+  const hasOthers = tanks.some((t) => t.category === 'OT')
+  const groupCards = [
+    { key: 'ballast', label: 'Nước dằn (BW)', value: groups.ballast, color: '#0d9488' },
+    { key: 'freshWater', label: 'Nước ngọt (FW)', value: groups.freshWater, color: '#0284c7' },
+    { key: 'fuelOil', label: 'Dầu nặng (HFO)', value: groups.fuelOil, color: '#92400e' },
+    { key: 'dieselOil', label: 'Dầu DO (MDO)', value: groups.dieselOil, color: '#c2410c' },
+    ...(hasLO ? [{ key: 'lubOil', label: 'Dầu nhờn (LO)', value: groups.lubOil, color: '#6d28d9' }] : []),
+    ...(hasOthers ? [{ key: 'others', label: 'Khác', value: groups.others, color: '#475569' }] : []),
+    { key: 'total', label: 'Tổng khấu trừ', value: stageCalc.totalDeductibles, color: '#0b1e36' },
+  ]
+
   return (
     <div className="stack-md">
+      {/* Summary KPI Strip (kept in Thông số & Tổng quan) */}
+      <section className="kpi-strip" style={{ padding: 0, maxWidth: 'none' }}>
+        <div className="kpi-card">
+          <div className="kpi-label">QM ({activeStage === 'initial' ? 'Ban đầu' : 'Cuối'})</div>
+          <div className="kpi-value">{reveal(stageKnown.quarterMean, `${fmt(stageCalc.quarterMean, 3)} m`)}</div>
+          <div className="kpi-sub">{stageKnown.quarterMean ? 'Mean of Means' : 'Chưa tính'}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Độ chúi thực (Trim)</div>
+          <div className="kpi-value">{reveal(stageKnown.trueTrim, `${fmtSigned(stageCalc.trueTrim, 2)} m`)}</div>
+          <div className="kpi-sub">
+            {!stageKnown.trueTrim ? 'Chưa tính' : stageCalc.trueTrim > 0.01 ? 'Chúi lái (Stern)' : stageCalc.trueTrim < -0.01 ? 'Chúi mũi (Head)' : 'Cân bằng'}
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Khấu trừ két</div>
+          <div className="kpi-value">{reveal(stageKnown.totalDeductibles, `${fmt(stageCalc.totalDeductibles, 1)} MT`)}</div>
+          <div className="kpi-sub">{hasLO ? 'BW + FW + FO/DO/LO' : 'BW + FW + FO/DO'}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Hằng số (Constant)</div>
+          <div className="kpi-value">{reveal(known.summary.constant, `${fmt(summary.calculatedConstant, 1)} MT`)}</div>
+          <div className="kpi-sub">Khai báo: {fmt(summary.declaredConstant, 0)} MT</div>
+        </div>
+        <div className="kpi-card highlight">
+          <div>
+            <div className="kpi-label">Khối lượng hàng</div>
+            <div className="kpi-value">{reveal(known.summary.cargoWeight, `${fmt(summary.cargoWeight, 1)} MT`)}</div>
+          </div>
+          <div className="kpi-sub">
+            So B/L: {reveal(known.summary.blDiffPct, `${fmtSigned(summary.blDiffPct, 2)}%`)}
+          </div>
+        </div>
+      </section>
+
+      {/* Tank Group Totals Strip */}
+      <div className={`tank-group-strip ${groupCards.length === 7 ? 'seven' : groupCards.length === 5 ? 'five' : ''}`}>
+        {groupCards.map((gc) => (
+          <div
+            key={gc.key}
+            style={{
+              background: gc.key === 'total' ? '#0b1e36' : '#fff',
+              border: `1px solid ${gc.key === 'total' ? '#0b1e36' : '#e2e8f0'}`,
+              borderRadius: 10,
+              padding: '10px 12px',
+              boxShadow: '0 1px 2px rgba(15,23,42,0.05)',
+            }}
+          >
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: gc.key === 'total' ? '#bae6fd' : '#64748b', textTransform: 'uppercase' }}>
+              {gc.label}
+            </div>
+            <div className="mono nowrap" style={{ fontSize: 16, fontWeight: 800, color: gc.key === 'total' ? '#fff' : gc.color, marginTop: 2 }}>
+              {reveal(gc.key !== 'total' || stageKnown.totalDeductibles, fmt(gc.value, 1))}{' '}
+              <span style={{ fontSize: 10.5, fontWeight: 600 }}>MT</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Workflow Stepper */}
       <div className="card">
         <div className="card-header">
