@@ -1,8 +1,10 @@
 /**
- * Xuất báo cáo Khảo sát Mớn nước sang Excel (.xlsx) gồm đúng 3 sheet:
+ * Xuất báo cáo Khảo sát Mớn nước sang Excel (.xlsx) gồm 5 sheet:
  *   1. "Du lieu dau vao"   — Thông số tàu, 6 mớn nước, tỷ trọng và số đo các két
  *   2. "Du lieu tinh toan" — Toàn bộ bước tính bằng công thức Excel sống + mô tả công thức + nguồn rõ ràng
  *   3. "Bang ket qua"      — Biên bản tổng hợp kết quả cuối cùng, so sánh B/L, cảnh báo và chữ ký
+ *   4. "Bang thuy tinh"    — Toàn bộ bảng thủy tĩnh (Draft, Disp, TPC, LCF, MTC, KB, KMT) kèm đánh dấu vùng QM
+ *   5. "Bang ket"          — Toàn bộ bảng dung tích (Sounding / Ullage → Volume) của tất cả các két
  *
  * Thư viện xlsx chỉ được tải khi người dùng bấm Xuất Excel để không làm nặng bundle chính.
  */
@@ -13,6 +15,8 @@ const loadXLSX = () => import('xlsx')
 const IN_SHEET = 'Du lieu dau vao'
 const CALC_SHEET = 'Du lieu tinh toan'
 const OUT_SHEET = 'Bang ket qua'
+const HYDRO_SHEET = 'Bang thuy tinh'
+const TANK_SHEET = 'Bang ket'
 
 const q = (sheet) => `'${sheet}'`
 const fCell = (formula, value, z) => ({
@@ -606,18 +610,125 @@ export function buildDraftSurveyWorkbookData({
   pushOut(['THUYỀN TRƯỞNG (MASTER)', 'ĐẠI PHÓ (CHIEF OFFICER)', 'GIÁM ĐỊNH VIÊN (SURVEYOR)', ''])
   pushOut([vessel.master || '', 'Ký & ghi rõ họ tên', vessel.surveyor || '', ''])
 
+  // =========================================================================
+  // SHEET 4: Bang thuy tinh
+  // =========================================================================
+  const sortedHydro = [...(hydroTable || [])].sort((a, b) => a.draft - b.draft)
+  const nearInitSet = new Set(sortedHydro.length ? bracketRows(sortedHydro, initialCalc.quarterMean).map((r) => r.draft) : [])
+  const nearFinSet = new Set(sortedHydro.length ? bracketRows(sortedHydro, finalCalc.quarterMean).map((r) => r.draft) : [])
+  const hydroRows = [
+    ['BẢNG THỦY TĨNH (HYDROSTATIC TABLE) — NƯỚC BIỂN CHUẨN 1.025 t/m³'],
+    [`Nguồn: ${hydroSource} | Quy ước: ${lcfConvText}`],
+    [],
+    [
+      'Draft (m)',
+      'Displacement (MT)',
+      'TPC (MT/cm)',
+      `LCF (m, +${vessel.lcfConvention === 'fwd' ? 'Fwd' : 'Aft'})`,
+      'MTC (MT·m/cm)',
+      'KB (m)',
+      'KMT (m)',
+      'Ghi chú mốc tra',
+    ],
+  ]
+  for (const row of sortedHydro) {
+    const notes = []
+    if (nearInitSet.has(row.draft)) notes.push('Vùng QM Ban đầu')
+    if (nearFinSet.has(row.draft)) notes.push('Vùng QM Cuối')
+    hydroRows.push([
+      nCell(row.draft, '0.00'),
+      nCell(row.displacement, '#,##0.0'),
+      nCell(row.tpc, '0.00'),
+      nCell(row.lcf, '+0.00;-0.00;0.00'),
+      nCell(row.mtc, '0.00'),
+      nCell(row.kb ?? 0, '0.00'),
+      nCell(row.kmt ?? 0, '0.00'),
+      notes.join(' · '),
+    ])
+  }
+
+  // =========================================================================
+  // SHEET 5: Bang ket
+  // =========================================================================
+  const allTrims = [...new Set(tanks.flatMap((t) => (Array.isArray(t.trimValues) ? t.trimValues : [])))].sort((a, b) => a - b)
+  const hasTrimTables = allTrims.length > 0
+  const tankRows = [
+    ['BẢNG DUNG TÍCH CÁC KÉT (TANK CALIBRATION TABLE)'],
+    [`Nguồn: ${tankSource} | Tổng số két: ${tanks.length} két`],
+    [],
+    [
+      'Mã két',
+      'Tên két',
+      'Loại',
+      'Sounding (m)',
+      'Ullage (m)',
+      'Volume (m³)',
+      'Tỷ lệ đầy (%)',
+      'Vị trí ống đo (m)',
+      ...(hasTrimTables ? allTrims.map((x) => `Trim ${x > 0 ? '+' : ''}${x}m (m³)`) : []),
+      'Nguồn / Ghi chú',
+    ],
+  ]
+  for (const tank of tanks) {
+    const maxS = Number(tank.maxSounding) || 0
+    const maxV = Number(tank.maxVolume) || 0
+    const aptNote = tank.code === 'APT' && !isCustomShip ? ' (dạng chữ V shape=1.85, bước 0.50m)' : ''
+    const noteText = `${tankSource}${aptNote}`
+    if (tank.trimTable && Array.isArray(tank.trimValues)) {
+      for (const r of tank.trimTable) {
+        const trimMap = new Map(tank.trimValues.map((tv, idx) => [tv, r.vols[idx]]))
+        const evenVol = trimMap.get(0) ?? r.vols[0] ?? 0
+        tankRows.push([
+          tank.code,
+          tank.name,
+          tank.category,
+          nCell(r.sounding, '0.00'),
+          nCell(Math.max(0, maxS - r.sounding), '0.00'),
+          nCell(evenVol, '0.00'),
+          nCell(maxV > 0 ? (evenVol / maxV) * 100 : 0, '0.0"%"'),
+          nCell(tank.pipeOffsetFromMid ?? 0, '0.00'),
+          ...allTrims.map((tv) => (trimMap.has(tv) ? nCell(trimMap.get(tv), '0.00') : '')),
+          noteText,
+        ])
+      }
+    } else {
+      for (const r of tank.calibration || []) {
+        tankRows.push([
+          tank.code,
+          tank.name,
+          tank.category,
+          nCell(r.sounding, '0.00'),
+          nCell(Math.max(0, maxS - r.sounding), '0.00'),
+          nCell(r.volume, '0.00'),
+          nCell(maxV > 0 ? (r.volume / maxV) * 100 : 0, '0.0"%"'),
+          nCell(tank.pipeOffsetFromMid ?? 0, '0.00'),
+          ...(hasTrimTables ? allTrims.map(() => '') : []),
+          noteText,
+        ])
+      }
+    }
+  }
+
   const inSheet = makeSheet(inRows, [38, 22, 22, 16, 46, 14, 12, 12, 14, 14, 14, 12, 12, 38], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }])
   const calcSheet = makeSheet(calcRows, [6, 22, 34, 11, 18, 18, 42, 48, 18, 16, 14, 14, 16, 12, 18, 38, 48], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }])
   const outSheet = makeSheet(outRows, [40, 26, 22, 32], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 3 } }])
+  const hydroSheet = makeSheet(hydroRows, [12, 18, 14, 18, 16, 10, 10, 32], [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }])
+  const tankSheet = makeSheet(
+    tankRows,
+    [11, 28, 8, 13, 12, 14, 14, 16, ...(hasTrimTables ? allTrims.map(() => 15) : []), 46],
+    [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }]
+  )
 
   return {
     sheets: [
       [IN_SHEET, inSheet],
       [CALC_SHEET, calcSheet],
       [OUT_SHEET, outSheet],
+      [HYDRO_SHEET, hydroSheet],
+      [TANK_SHEET, tankSheet],
     ],
     fileName: `DraftSurvey_${safeFileName(vessel.name)}_${vessel.surveyDate || 'report'}.xlsx`,
-    meta: { roundCheck: round(summary.cargoWeight, 2), tankDetailStartRow, tankDetailEndRow },
+    meta: { roundCheck: round(summary.cargoWeight, 2), tankDetailStartRow, tankDetailEndRow, hydroRows: sortedHydro.length, tankCalRows: tankRows.length - 4 },
   }
 }
 

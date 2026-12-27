@@ -77,7 +77,7 @@ export default function ReportView({
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>Xuất & Lưu trữ kết quả Khảo sát Mớn nước</div>
             <div className="field-hint">
-              Báo cáo A4 sẵn sàng in/PDF. File Excel (<strong>.xlsx</strong>) gồm đúng 3 sheet: <strong>Dữ liệu đầu vào</strong>, <strong>Dữ liệu tính toán</strong> (kèm công thức &amp; nguồn), và <strong>Bảng kết quả</strong>.
+              Báo cáo A4 sẵn sàng in/PDF. File Excel (<strong>.xlsx</strong>) gồm 5 sheet: <strong>Dữ liệu đầu vào</strong>, <strong>Dữ liệu tính toán</strong> (công thức &amp; nguồn), <strong>Bảng kết quả</strong>, <strong>Bảng thủy tĩnh</strong>, và <strong>Bảng két</strong>.
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -85,7 +85,7 @@ export default function ReportView({
               <Printer size={14} /> In / Xuất PDF
             </button>
             <button type="button" className="btn btn-primary" disabled={!ready} onClick={handleDownloadExcel}>
-              <FileSpreadsheet size={14} /> Xuất Excel (3 sheet)
+              <FileSpreadsheet size={14} /> Xuất Excel (5 sheet)
             </button>
             <button type="button" className="btn btn-teal" disabled={!ready} onClick={handleDownloadCSV}>
               <FileSpreadsheet size={14} /> Xuất CSV
