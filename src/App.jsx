@@ -46,7 +46,7 @@ import ShipTanks from './ship/ShipTanks'
 import { loadWork, useSavedWork } from './ship/work'
 import AuthModal from './components/AuthModal'
 import QuickTablesBar from './components/QuickTablesBar'
-import { ROLE_LABELS, initialsOf, loadSession, logoutUser } from './utils/auth'
+import { initialsOf, loadSession, logoutUser } from './utils/auth'
 
 const NAV_KEY = 'draft_survey_nav_hidden'
 const STORAGE_KEY = 'draft_survey_pro_state_v3' // v3: bộ 15 két gọn nhẹ (APT, FWP/S, DO, FOP/S, WB1-4 P/S, FPT)
@@ -378,22 +378,6 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <button type="button" className="sidebar-account" onClick={() => setAuthOpen(true)}>
-            {user ? (
-              <>
-                <span className="auth-avatar sm">{initialsOf(user.name)}</span>
-                <span className="sidebar-account-text">
-                  <strong>{user.name}</strong>
-                  <small>{ROLE_LABELS[user.role] || 'Học viên'}</small>
-                </span>
-              </>
-            ) : (
-              <>
-                <LogIn size={15} />
-                <span>Đăng nhập / Đăng ký</span>
-              </>
-            )}
-          </button>
           <div className="sidebar-vessel-name">{vessel.name}</div>
           <div>IMO {vessel.imo} · LBP {fmt(vessel.lbp, 1)} m</div>
           <div style={{ marginTop: 8 }}>
