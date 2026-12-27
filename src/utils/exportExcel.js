@@ -85,6 +85,11 @@ function hydroBracketNote(hydroTable, draft, hydroSource) {
   return `Nội suy tuyến tính giữa mớn ${fmt(rows[0].draft, 2)} m và ${fmt(rows[1].draft, 2)} m (${hydroSource})`
 }
 
+/** Công thức nội suy tuyến tính chuẩn Excel (INDEX + MATCH, tương thích Excel 2007–365 / Google Sheets / LibreOffice) */
+function linearInterpFormula(qRef, xRange, yRange) {
+  return `IF(${qRef}<=MIN(${xRange}),INDEX(${yRange},1),IF(${qRef}>=MAX(${xRange}),INDEX(${yRange},ROWS(${xRange})),INDEX(${yRange},MATCH(${qRef},${xRange},1))+(${qRef}-INDEX(${xRange},MATCH(${qRef},${xRange},1)))/(INDEX(${xRange},MATCH(${qRef},${xRange},1)+1)-INDEX(${xRange},MATCH(${qRef},${xRange},1)))*(INDEX(${yRange},MATCH(${qRef},${xRange},1)+1)-INDEX(${yRange},MATCH(${qRef},${xRange},1)))))`
+}
+
 function oilTempSource(tank, reading) {
   const hasVcf = reading?.vcf !== '' && reading?.vcf != null && Number.isFinite(Number(reading.vcf))
   if (hasVcf || (tank.defaultVCF !== undefined && tank.defaultVCF !== null)) {
@@ -108,6 +113,7 @@ export function buildDraftSurveyWorkbookData({
   hydroTable,
   isCustomShip = false,
   hydroEstimated = false,
+  referenceOnly = false,
 }) {
   const vesselSource = isCustomShip
     ? 'Hồ sơ tàu người dùng nhập / tải từ tệp'
@@ -129,6 +135,22 @@ export function buildDraftSurveyWorkbookData({
     vessel.lcfConvention === 'fwd'
       ? 'LCF (+) về phía Mũi / (-) về phía Lái (từ Midship)'
       : 'LCF (+) về phía Lái / (-) về phía Mũi (từ Midship)'
+
+  // Tính trước vị trí các dòng trong sheet "Bang thuy tinh" và "Bang ket"
+  // để gắn công thức nội suy tuyến tính Excel sống (INDEX/MATCH) ở sheet "Du lieu tinh toan"
+  const sortedHydro = [...(hydroTable || [])].sort((a, b) => a.draft - b.draft)
+  const hydroStartRow = 5
+  const hydroEndRow = hydroStartRow + Math.max(0, sortedHydro.length - 1)
+  const hRef = (col) => `${q(HYDRO_SHEET)}!$${col}$${hydroStartRow}:$${col}$${hydroEndRow}`
+  const hasHydroRange = sortedHydro.length >= 2
+
+  const tankSliceMap = new Map()
+  let nextTankRow = 5
+  for (const tank of tanks) {
+    const count = tank.trimTable && Array.isArray(tank.trimValues) ? tank.trimTable.length : (tank.calibration || []).length
+    tankSliceMap.set(tank.id, { start: nextTankRow, end: nextTankRow + Math.max(0, count - 1), count })
+    nextTankRow += count
+  }
 
   // =========================================================================
   // SHEET 1: Du lieu dau vao
@@ -316,29 +338,31 @@ export function buildDraftSurveyWorkbookData({
     fCell(`(F${cRef.fwdCorr.row}+6*F${cRef.midCorr.row}+F${cRef.aftCorr.row})/8`, finalCalc.quarterMean, '0.0000'),
     '(F_corr + 6 × M_corr + A_corr) / 8', 'Chuẩn UNECE Draft Survey (Quarter Mean / Mean of Means)', 'quarterMean')
 
-  // 3. Tra bảng thủy tĩnh
-  const initNote = hydroBracketNote(hydroTable, initialCalc.quarterMean, hydroSource)
-  const finNote = hydroBracketNote(hydroTable, finalCalc.quarterMean, hydroSource)
+  // 3. Tra bảng thủy tĩnh (gắn công thức nội suy tuyến tính INDEX/MATCH sống sang sheet "Bang thuy tinh")
+  const initNote = hydroBracketNote(sortedHydro, initialCalc.quarterMean, hydroSource)
+  const finNote = hydroBracketNote(sortedHydro, finalCalc.quarterMean, hydroSource)
+  const hydroLookupCell = (qRef, col, val, z) =>
+    hasHydroRange ? fCell(linearInterpFormula(qRef, hRef('A'), hRef(col)), val, z) : nCell(val, z)
   addCalcRow(16, '3. Tra bảng thủy tĩnh', 'Lượng giãn nước tra bảng (Disp SW)', 'MT',
-    nCell(initialCalc.hydro.displacement, '#,##0.00'),
-    nCell(finalCalc.hydro.displacement, '#,##0.00'),
-    'y₀ + (QM - x₀)/(x₁ - x₀) × (y₁ - y₀)', `BĐ: ${initNote} | Cuối: ${finNote}`, 'dispSW')
+    hydroLookupCell(`E${cRef.quarterMean.row}`, 'B', initialCalc.hydro.displacement, '#,##0.00'),
+    hydroLookupCell(`F${cRef.quarterMean.row}`, 'B', finalCalc.hydro.displacement, '#,##0.00'),
+    'INDEX/MATCH nội suy tuyến tính trên "Bang thuy tinh"!A:B theo QM', `BĐ: ${initNote} | Cuối: ${finNote}`, 'dispSW')
   addCalcRow(17, '3. Tra bảng thủy tĩnh', 'TPC tại QM', 'MT/cm',
-    nCell(initialCalc.hydro.tpc, '0.0000'),
-    nCell(finalCalc.hydro.tpc, '0.0000'),
-    'y₀ + (QM - x₀)/(x₁ - x₀) × (y₁ - y₀)', hydroSource, 'tpc')
+    hydroLookupCell(`E${cRef.quarterMean.row}`, 'C', initialCalc.hydro.tpc, '0.0000'),
+    hydroLookupCell(`F${cRef.quarterMean.row}`, 'C', finalCalc.hydro.tpc, '0.0000'),
+    'INDEX/MATCH nội suy tuyến tính trên "Bang thuy tinh"!A:C theo QM', hydroSource, 'tpc')
   addCalcRow(18, '3. Tra bảng thủy tĩnh', 'LCF tại QM', 'm',
-    nCell(initialCalc.hydro.lcf, '+0.0000;-0.0000;0.0000'),
-    nCell(finalCalc.hydro.lcf, '+0.0000;-0.0000;0.0000'),
-    'y₀ + (QM - x₀)/(x₁ - x₀) × (y₁ - y₀)', `${hydroSource} (${lcfConvText})`, 'lcf')
+    hydroLookupCell(`E${cRef.quarterMean.row}`, 'D', initialCalc.hydro.lcf, '+0.0000;-0.0000;0.0000'),
+    hydroLookupCell(`F${cRef.quarterMean.row}`, 'D', finalCalc.hydro.lcf, '+0.0000;-0.0000;0.0000'),
+    'INDEX/MATCH nội suy tuyến tính trên "Bang thuy tinh"!A:D theo QM', `${hydroSource} (${lcfConvText})`, 'lcf')
   addCalcRow(19, '3. Tra bảng thủy tĩnh', 'MTC₁ tại QM + 0.50 m', 'MT·m/cm',
-    nCell(initialCalc.mtc1, '0.0000'),
-    nCell(finalCalc.mtc1, '0.0000'),
-    'Nội suy cột MTC tại mớn QM + 0.50 m', hydroSource, 'mtc1')
+    hydroLookupCell(`E${cRef.quarterMean.row}+0.5`, 'E', initialCalc.mtc1, '0.0000'),
+    hydroLookupCell(`F${cRef.quarterMean.row}+0.5`, 'E', finalCalc.mtc1, '0.0000'),
+    'INDEX/MATCH nội suy cột MTC tại mớn QM + 0.50 m', hydroSource, 'mtc1')
   addCalcRow(20, '3. Tra bảng thủy tĩnh', 'MTC₂ tại QM - 0.50 m', 'MT·m/cm',
-    nCell(initialCalc.mtc2, '0.0000'),
-    nCell(finalCalc.mtc2, '0.0000'),
-    'Nội suy cột MTC tại mớn QM - 0.50 m', hydroSource, 'mtc2')
+    hydroLookupCell(`E${cRef.quarterMean.row}-0.5`, 'E', initialCalc.mtc2, '0.0000'),
+    hydroLookupCell(`F${cRef.quarterMean.row}-0.5`, 'E', finalCalc.mtc2, '0.0000'),
+    'INDEX/MATCH nội suy cột MTC tại mớn QM - 0.50 m', hydroSource, 'mtc2')
 
   // 4. Hiệu chỉnh chúi & tỷ trọng
   addCalcRow(21, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh chúi lần 1 (First Trim Corr)', 'MT',
@@ -460,10 +484,24 @@ export function buildDraftSurveyWorkbookData({
     const ri = initialCalc.tankResults[i]
     const rf = finalCalc.tankResults[i]
     const r = calcRows.length + 1
+    const slice = tankSliceMap.get(tank.id)
+    const canLive1D = !ri.usedTrimTable && !rf.usedTrimTable && slice && slice.count >= 2
+    const volCell = (sRef, val) =>
+      canLive1D
+        ? fCell(
+            linearInterpFormula(
+              sRef,
+              `${q(TANK_SHEET)}!$D$${slice.start}:$D$${slice.end}`,
+              `${q(TANK_SHEET)}!$F$${slice.start}:$F$${slice.end}`
+            ),
+            val,
+            '0.00'
+          )
+        : nCell(val, '0.00')
     const baseFormula =
       ri.usedTrimTable || rf.usedTrimTable
         ? 'V = Nội suy 2D(S, Trim); W = V × ρ_eff'
-        : 'S.HC = S_quy_đổi + HC_chúi; V = Nội suy(S.HC); W = V × ρ_eff'
+        : 'S.HC = S_quy_đổi + HC_chúi; V = INDEX/MATCH(S.HC, "Bang ket"); W = V × ρ_eff'
     const aptNote = tank.code === 'APT' && !isCustomShip ? ' (dạng chữ V shape=1.85, bước 0.50m)' : ''
     pushCalc([
       tank.code,
@@ -472,13 +510,13 @@ export function buildDraftSurveyWorkbookData({
       nCell(ri.rawSounding, '0.000'),
       nCell(ri.trimCorrM, '+0.000;-0.000;0.000'),
       fCell(`MIN(${tank.maxSounding},MAX(0,D${r}+E${r}))`, ri.correctedSounding, '0.000'),
-      nCell(ri.volume, '0.00'),
+      volCell(`F${r}`, ri.volume),
       nCell(ri.effectiveDensity, '0.0000'),
       fCell(`G${r}*H${r}`, ri.weight, '#,##0.00'),
       nCell(rf.rawSounding, '0.000'),
       nCell(rf.trimCorrM, '+0.000;-0.000;0.000'),
       fCell(`MIN(${tank.maxSounding},MAX(0,J${r}+K${r}))`, rf.correctedSounding, '0.000'),
-      nCell(rf.volume, '0.00'),
+      volCell(`L${r}`, rf.volume),
       nCell(rf.effectiveDensity, '0.0000'),
       fCell(`M${r}*N${r}`, rf.weight, '#,##0.00'),
       baseFormula,
@@ -611,9 +649,8 @@ export function buildDraftSurveyWorkbookData({
   pushOut([vessel.master || '', 'Ký & ghi rõ họ tên', vessel.surveyor || '', ''])
 
   // =========================================================================
-  // SHEET 4: Bang thuy tinh
+  // SHEET 4: Bang thuy tinh (dùng đúng sortedHydro đã tính chỉ số dòng ở trên)
   // =========================================================================
-  const sortedHydro = [...(hydroTable || [])].sort((a, b) => a.draft - b.draft)
   const nearInitSet = new Set(sortedHydro.length ? bracketRows(sortedHydro, initialCalc.quarterMean).map((r) => r.draft) : [])
   const nearFinSet = new Set(sortedHydro.length ? bracketRows(sortedHydro, finalCalc.quarterMean).map((r) => r.draft) : [])
   const hydroRows = [
@@ -719,16 +756,25 @@ export function buildDraftSurveyWorkbookData({
     [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }]
   )
 
+  const sheets = referenceOnly
+    ? [
+        [IN_SHEET, inSheet],
+        [HYDRO_SHEET, hydroSheet],
+        [TANK_SHEET, tankSheet],
+      ]
+    : [
+        [IN_SHEET, inSheet],
+        [CALC_SHEET, calcSheet],
+        [OUT_SHEET, outSheet],
+        [HYDRO_SHEET, hydroSheet],
+        [TANK_SHEET, tankSheet],
+      ]
+  const suffix = referenceOnly ? '_BangTra' : ''
+
   return {
-    sheets: [
-      [IN_SHEET, inSheet],
-      [CALC_SHEET, calcSheet],
-      [OUT_SHEET, outSheet],
-      [HYDRO_SHEET, hydroSheet],
-      [TANK_SHEET, tankSheet],
-    ],
-    fileName: `DraftSurvey_${safeFileName(vessel.name)}_${vessel.surveyDate || 'report'}.xlsx`,
-    meta: { roundCheck: round(summary.cargoWeight, 2), tankDetailStartRow, tankDetailEndRow, hydroRows: sortedHydro.length, tankCalRows: tankRows.length - 4 },
+    sheets,
+    fileName: `DraftSurvey_${safeFileName(vessel.name)}_${vessel.surveyDate || 'report'}${suffix}.xlsx`,
+    meta: { roundCheck: round(summary.cargoWeight, 2), tankDetailStartRow, tankDetailEndRow, hydroStartRow, hydroEndRow, hydroRows: sortedHydro.length, tankCalRows: tankRows.length - 4 },
   }
 }
 

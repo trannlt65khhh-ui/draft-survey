@@ -34,7 +34,7 @@ export default function ReportView({
     URL.revokeObjectURL(url)
   }
 
-  const handleDownloadExcel = async () => {
+  const handleDownloadExcel = async (referenceOnly = false) => {
     try {
       await exportDraftSurveyExcel({
         vessel,
@@ -47,6 +47,7 @@ export default function ReportView({
         hydroTable,
         isCustomShip,
         hydroEstimated,
+        referenceOnly,
       })
     } catch (err) {
       alert(`Không thể xuất file Excel: ${err?.message || err}`)
@@ -77,15 +78,22 @@ export default function ReportView({
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>Xuất & Lưu trữ kết quả Khảo sát Mớn nước</div>
             <div className="field-hint">
-              Báo cáo A4 sẵn sàng in/PDF. File Excel (<strong>.xlsx</strong>) gồm 5 sheet: <strong>Dữ liệu đầu vào</strong>, <strong>Dữ liệu tính toán</strong> (công thức &amp; nguồn), <strong>Bảng kết quả</strong>, <strong>Bảng thủy tĩnh</strong>, và <strong>Bảng két</strong>.
+              {ready
+                ? <>Báo cáo A4 sẵn sàng in/PDF. File Excel (<strong>.xlsx</strong>) gồm 5 sheet có công thức <code>INDEX/MATCH</code> sống nối sang <strong>Bảng thủy tĩnh</strong> và <strong>Bảng két</strong>.</>
+                : <>Chưa làm xong mục 05: bạn vẫn tải được <strong>Excel bảng tra (3 sheet)</strong> ngay (chưa lộ đáp án). Hoàn thành mục 05 để mở đủ <strong>5 sheet</strong>.</>}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-navy" disabled={!ready} onClick={() => window.print()}>
               <Printer size={14} /> In / Xuất PDF
             </button>
-            <button type="button" className="btn btn-primary" disabled={!ready} onClick={handleDownloadExcel}>
-              <FileSpreadsheet size={14} /> Xuất Excel (5 sheet)
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => handleDownloadExcel(!ready)}
+              title={ready ? 'Xuất đủ 5 sheet kèm công thức sống' : 'Xuất 3 sheet: Đầu vào, Bảng thủy tĩnh và Bảng két'}
+            >
+              <FileSpreadsheet size={14} /> {ready ? 'Xuất Excel (5 sheet)' : 'Xuất bảng tra Excel (3 sheet)'}
             </button>
             <button type="button" className="btn btn-teal" disabled={!ready} onClick={handleDownloadCSV}>
               <FileSpreadsheet size={14} /> Xuất CSV

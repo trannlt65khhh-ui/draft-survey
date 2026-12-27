@@ -577,19 +577,19 @@ export default function TankSimulatorView({
           </div>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table" style={{ fontSize: 12 }}>
             <thead>
               <tr>
                 <th>Két</th>
                 <th>Loại</th>
-                <th>Kiểu đo</th>
+                <th>Đo</th>
                 <th className="num">Số đo (m)</th>
-                <th className="num">Sounding HC (m)</th>
-                <th className="num">Thể tích (m³)</th>
-                <th className="num">SG@15°C</th>
+                <th className="num">S.HC (m)</th>
+                <th className="num">Vol (m³)</th>
+                <th className="num">SG@15</th>
                 <th className="num">T (°C)</th>
-                <th className="num">Tỷ trọng thực</th>
-                <th className="num">Khối lượng (MT)</th>
+                <th className="num">ρ thực</th>
+                <th className="num">KL (MT)</th>
               </tr>
             </thead>
             <tbody>
@@ -604,25 +604,25 @@ export default function TankSimulatorView({
                     style={{ cursor: 'pointer' }}
                     onClick={() => setSelectedId(tank.id)}
                   >
-                    <td className="nowrap">
-                      <strong>{tank.code}</strong>{' '}
-                      <span style={{ color: '#64748b', fontSize: 11.5 }}>{tank.name}</span>
+                    <td>
+                      <strong>{tank.code}</strong>
+                      <div style={{ color: '#64748b', fontSize: 10.5, lineHeight: 1.2 }}>{tank.name}</div>
                     </td>
                     <td>
-                      <span className="badge" style={{ background: cat.bg, color: cat.color }}>
+                      <span className="badge" style={{ background: cat.bg, color: cat.color, padding: '2px 6px' }}>
                         {tank.category}
                       </span>
                     </td>
                     <td>
-                      <span className="badge badge-slate">{r.mode === 'ullage' ? 'Ullage' : 'Sounding'}</span>
+                      <span className="badge badge-slate" style={{ padding: '2px 6px' }}>{r.mode === 'ullage' ? 'Ullage' : 'Sound'}</span>
                     </td>
                     <td className="num" onClick={(e) => e.stopPropagation()}>
                       <ClampedTankInput
                         value={r.rawVal}
                         min={0}
                         max={tank.maxSounding}
-                        step="0.05"
-                        style={{ width: 78, padding: '4px 6px', textAlign: 'right' }}
+                        step="0.01"
+                        style={{ width: 68, padding: '3px 5px', textAlign: 'right', fontSize: 12 }}
                         onCommit={(val) => updateTankReading(tank.id, { value: val })}
                       />
                     </td>
