@@ -1,11 +1,14 @@
 import { useRef } from 'react'
 import { Printer, Download, Upload, FileSpreadsheet, Anchor, Lock } from 'lucide-react'
 import { fmt, fmtSigned, buildReportCSV } from '../utils/draftCalc'
+import { exportDraftSurveyExcel } from '../utils/exportExcel'
 
 export default function ReportView({
   isCustomShip,
   hydroEstimated,
   vessel,
+  tanks,
+  hydroTable,
   initialStage,
   finalStage,
   initialCalc,
@@ -29,6 +32,25 @@ export default function ReportView({
     a.download = `DraftSurvey_${vessel.name.replace(/[^a-zA-Z0-9]/g, '_')}_${vessel.surveyDate}.csv`
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadExcel = async () => {
+    try {
+      await exportDraftSurveyExcel({
+        vessel,
+        initialStage,
+        finalStage,
+        initialCalc,
+        finalCalc,
+        summary,
+        tanks,
+        hydroTable,
+        isCustomShip,
+        hydroEstimated,
+      })
+    } catch (err) {
+      alert(`Không thể xuất file Excel: ${err?.message || err}`)
+    }
   }
 
   const handleFileChange = (e) => {
@@ -55,15 +77,18 @@ export default function ReportView({
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>Xuất & Lưu trữ kết quả Khảo sát Mớn nước</div>
             <div className="field-hint">
-              Báo cáo bên dưới được định dạng chuẩn khổ A4 sẵn sàng in trực tiếp hoặc lưu thành PDF.
+              Báo cáo A4 sẵn sàng in/PDF. File Excel (<strong>.xlsx</strong>) gồm đúng 3 sheet: <strong>Dữ liệu đầu vào</strong>, <strong>Dữ liệu tính toán</strong> (kèm công thức &amp; nguồn), và <strong>Bảng kết quả</strong>.
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-navy" disabled={!ready} onClick={() => window.print()}>
               <Printer size={14} /> In / Xuất PDF
             </button>
+            <button type="button" className="btn btn-primary" disabled={!ready} onClick={handleDownloadExcel}>
+              <FileSpreadsheet size={14} /> Xuất Excel (3 sheet)
+            </button>
             <button type="button" className="btn btn-teal" disabled={!ready} onClick={handleDownloadCSV}>
-              <FileSpreadsheet size={14} /> Xuất CSV (Excel)
+              <FileSpreadsheet size={14} /> Xuất CSV
             </button>
             <button type="button" className="btn btn-secondary" onClick={onExportJSON}>
               <Download size={14} /> Lưu JSON

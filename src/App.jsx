@@ -610,6 +610,8 @@ export default function App() {
               isCustomShip={Boolean(source)}
               hydroEstimated={hydroEstimated}
               vessel={vessel}
+              tanks={tanks}
+              hydroTable={hydroTable}
               initialStage={initialStage}
               finalStage={finalStage}
               initialCalc={initialCalc}
