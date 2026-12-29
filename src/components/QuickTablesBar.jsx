@@ -77,7 +77,7 @@ export default function QuickTablesBar({
                   </span>
                 )}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenFullTables}>
-                  <ExternalLink size={13} /> Mục 07
+                  <ExternalLink size={13} /> Mục 06
                 </button>
               </div>
               <div className="table-wrap qt-scroll">
@@ -139,7 +139,7 @@ export default function QuickTablesBar({
                   />
                 </div>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenFullTables}>
-                  <ExternalLink size={13} /> Mục 07
+                  <ExternalLink size={13} /> Mục 06
                 </button>
               </div>
               <div className="table-wrap qt-scroll">

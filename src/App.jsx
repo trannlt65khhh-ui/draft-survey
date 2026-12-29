@@ -58,8 +58,8 @@ const NAV_ITEMS = [
   { id: 'drafts', label: 'Đọc 6 mớn nước', icon: Compass, step: '03' },
   { id: 'tanks', label: 'Đo két nước & dầu', icon: Droplets, step: '04' },
   { id: 'calculations', label: 'Tính & Hiệu chỉnh', icon: Calculator, step: '05' },
-  { id: 'constant', label: 'Bài học hằng số', icon: GraduationCap, step: '06' },
-  { id: 'tables', label: 'Bảng thủy tĩnh & két', icon: Database, step: '07' },
+  { id: 'tables', label: 'Bảng thủy tĩnh & két', icon: Database, step: '06' },
+  { id: 'constant', label: 'Bài học hằng số', icon: GraduationCap, step: '07' },
   { id: 'report', label: 'Báo cáo & Xuất file', icon: FileText, step: '08' },
 ]
 

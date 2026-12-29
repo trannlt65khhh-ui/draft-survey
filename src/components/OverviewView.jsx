@@ -111,17 +111,17 @@ export default function OverviewView({
     },
     {
       num: 6,
-      id: 'constant',
-      title: 'Bài học hằng số',
-      desc: 'Tìm Constant rồi tính trọng lượng hàng',
-      icon: GraduationCap,
-    },
-    {
-      num: 7,
       id: 'tables',
       title: 'Bảng thủy tĩnh & két',
       desc: 'Tra nhanh, nội suy & nhập CSV',
       icon: Database,
+    },
+    {
+      num: 7,
+      id: 'constant',
+      title: 'Bài học hằng số',
+      desc: 'Tìm Constant rồi tính trọng lượng hàng',
+      icon: GraduationCap,
     },
     {
       num: 8,
