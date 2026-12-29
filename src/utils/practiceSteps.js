@@ -136,23 +136,6 @@ export const STAGE_STEPS = [
     ],
     worked: ({ calc }) => `${fmt(calc.aftMean, 4)} - ${fmt(calc.fwdMean, 4)}`,
   },
-  {
-    id: 'lbm',
-    group: 'mean',
-    label: 'Khoảng cách giữa hai thước mớn (LBM)',
-    formula: 'LBP - lF - lA',
-    unit: 'm',
-    digits: 2,
-    tol: 0.001,
-    answer: ({ calc }) => calc.lbm,
-    inputs: ({ vessel }) => [
-      ['LBP', `${fmt(Number(vessel.lbp), 2)} m`],
-      ['lF', `${fmt(Number(vessel.dF), 2)} m`],
-      ['lA', `${fmt(Number(vessel.dA), 2)} m`],
-    ],
-    worked: ({ vessel }) =>
-      `${fmt(Number(vessel.lbp), 2)} - ${p(Number(vessel.dF), 2)} - ${p(Number(vessel.dA), 2)}`,
-  },
 
   corrStep('corrF', 'mũi', 'dF', '-'),
   corrStep('corrM', 'giữa', 'dM', '-'),
