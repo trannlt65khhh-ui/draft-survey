@@ -492,6 +492,7 @@ export default function App() {
             finalCalc={finalCalc}
             known={known}
             onOpenFullTables={() => navigateTab('tables')}
+            onOpenOverview={() => navigateTab('overview')}
           />
         )}
 

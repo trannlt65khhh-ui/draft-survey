@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronRight, Database, Droplets, ExternalLink, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, Database, Droplets, ExternalLink, Search, Ship } from 'lucide-react'
 import { TANK_CATEGORIES } from '../data/tankData'
 import { fmt, fmtSigned } from '../utils/draftCalc'
 import { bracketRows } from '../utils/practiceSteps'
 
 /**
- * Hai thanh mở/đóng nhanh ngay dưới tiêu đề:
+ * Ba thanh mở/đóng nhanh ngay dưới tiêu đề:
+ * - Thông số tàu (Ship's Particulars)
  * - Bảng két (Sounding / Ullage / Volume / %)
  * - Bảng thủy tĩnh (Draft / Displacement / TPC / LCF / MTC / KB / KMT)
  */
@@ -17,11 +18,34 @@ export default function QuickTablesBar({
   finalCalc,
   known,
   onOpenFullTables,
+  onOpenOverview,
 }) {
+  const [openShip, setOpenShip] = useState(false)
   const [openTank, setOpenTank] = useState(false)
   const [openHydro, setOpenHydro] = useState(false)
   const [tankId, setTankId] = useState(tanks[0]?.id || '')
   const [hydroFilter, setHydroFilter] = useState('')
+
+  const shipRows = [
+    ['Tên tàu', vessel.name || '—'],
+    ['Loại tàu (Vessel Type)', vessel.vesselType || '—'],
+    ['Số IMO / Hô hiệu', `${vessel.imo || '—'} / ${vessel.callSign || '—'}`],
+    ['Quốc tịch / Cảng ĐK', `${vessel.flag || '—'} / ${vessel.portOfRegistry || '—'}`],
+    ['Năm đóng (Year Built)', vessel.yearBuilt || '—'],
+    ['LOA (Dài toàn bộ)', vessel.loa ? `${fmt(vessel.loa, 2)} m` : '—'],
+    ['LBP (Giữa 2 ĐVG)', `${fmt(vessel.lbp, 2)} m`],
+    ['LBM (Giữa 2 thước)', `${fmt(initialCalc.lbm, 2)} m`],
+    ['Breadth (Chiều rộng)', vessel.breadth ? `${fmt(vessel.breadth, 2)} m` : '—'],
+    ['Depth (Chiều cao mạn)', vessel.depth ? `${fmt(vessel.depth, 2)} m` : '—'],
+    ['Summer Draft (Mớn hè)', vessel.summerDraft ? `${fmt(vessel.summerDraft, 2)} m` : '—'],
+    ['Gross Tonnage (GT)', vessel.grossTonnage ? `${fmt(vessel.grossTonnage, 0)} GT` : '—'],
+    ['Net Tonnage (NT)', vessel.netTonnage ? `${fmt(vessel.netTonnage, 0)} NT` : '—'],
+    ['Deadweight (DWT)', vessel.dwt ? `${fmt(vessel.dwt, 0)} MT` : '—'],
+    ['Lightship (Tàu không)', `${fmt(vessel.lightship, 0)} MT`],
+    ['Hằng số khai báo', `${fmt(vessel.declaredConstant, 0)} MT`],
+    ['lF / lM / lA (m)', `${fmt(vessel.dF, 2)} / ${fmt(vessel.dM, 2)} / ${fmt(vessel.dA, 2)}`],
+    ['Quy ước LCF', vessel.lcfConvention === 'fwd' ? '+ về Mũi (Fwd)' : '+ về Lái (Aft)'],
+  ]
 
   const selectedTank = tanks.find((t) => t.id === tankId) || tanks[0]
   const catMeta = selectedTank ? TANK_CATEGORIES[selectedTank.category] || TANK_CATEGORIES.OT : null
@@ -35,8 +59,53 @@ export default function QuickTablesBar({
   const isNear = (rowDraft, target) => bracketRows(hydroTable, target).some((r) => r.draft === rowDraft)
 
   return (
-    <section className="quick-tables-bar no-print" aria-label="Tra nhanh bảng két và bảng thủy tĩnh">
+    <section className="quick-tables-bar no-print" aria-label="Tra nhanh thông số tàu, bảng két và bảng thủy tĩnh">
       <div className="qt-grid">
+        {/* Thanh Thông số tàu */}
+        <div className={`qt-panel ${openShip ? 'open' : ''}`}>
+          <button
+            type="button"
+            className="qt-trigger"
+            aria-expanded={openShip}
+            onClick={() => setOpenShip((v) => !v)}
+          >
+            <span className="qt-trigger-left">
+              <Ship size={16} color="#0369a1" />
+              <strong>Thông số tàu</strong>
+              <span className="badge badge-slate">LBP {fmt(vessel.lbp, 1)} m</span>
+            </span>
+            <span className="qt-trigger-right">
+              <span>{openShip ? 'Đóng' : 'Mở bảng'}</span>
+              {openShip ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            </span>
+          </button>
+
+          {openShip && (
+            <div className="qt-body">
+              <div className="qt-toolbar">
+                <span className="qt-ship-name">{vessel.name}</span>
+                {onOpenOverview && (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenOverview}>
+                    <ExternalLink size={13} /> Mục 01
+                  </button>
+                )}
+              </div>
+              <div className="table-wrap qt-scroll">
+                <table className="data-table">
+                  <tbody>
+                    {shipRows.map(([label, value]) => (
+                      <tr key={label}>
+                        <td style={{ color: '#475569' }}>{label}</td>
+                        <td className="num"><strong>{value}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Thanh Bảng két */}
         <div className={`qt-panel ${openTank ? 'open' : ''}`}>
           <button
