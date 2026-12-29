@@ -1139,6 +1139,7 @@ input[type='range'].maritime-range {
 .calc-step:last-child { border-bottom: none; }
 .calc-step.open,
 .calc-step.wrong { background: var(--ocean-50); }
+.calc-step.auto { background: #f8fafc; }
 .calc-step.locked { display: flex; align-items: center; gap: 8px; padding: 9px 18px; color: var(--slate-500); font-size: 12.5px; }
 .calc-step-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .calc-step-title { font-weight: 700; font-size: 13.5px; }
@@ -1146,6 +1147,7 @@ input[type='range'].maritime-range {
 .calc-step-result { font-size: 12.5px; margin-top: 6px; overflow-wrap: anywhere; }
 .calc-step-own { margin-left: 12px; color: var(--slate-500); }
 .calc-inputs { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 12px; }
+.calc-inputs-compact { margin: 8px 0 4px; }
 .calc-inputs dt { font-size: 11px; color: var(--slate-600); }
 .calc-inputs dd { margin: 0; font-weight: 700; font-size: 13px; }
 .calc-answer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

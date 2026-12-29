@@ -94,6 +94,7 @@ const perpDraftStep = (id, name, meanKey, corrKey) => ({
 const lookupStep = (id, label, unit, tol, column, draftOf, draftLabel, answer) => ({
   id,
   group: 'hydro',
+  auto: true,
   label,
   formula: 'Dưới + (Mớn - Mớn dưới) / (Mớn trên - Mớn dưới) × (Trên - Dưới)',
   unit,
@@ -487,6 +488,7 @@ export function evaluateSteps(steps, ctx, answers, ready = true) {
     const expected = step.answer(ctx)
     const entry = answers?.[step.id]
     if (!open) return { step, expected, entry, status: 'locked', solved: false }
+    if (step.auto) return { step, expected, entry, status: 'auto', solved: true }
     const ok = entry != null && within(entry.value, expected, step.tol)
     if (ok) return { step, expected, entry, status: entry.revealed ? 'revealed' : 'correct', solved: true }
     open = false
@@ -504,12 +506,13 @@ export function evaluateSteps(steps, ctx, answers, ready = true) {
       hint: hintFor(entry.value, expected, step.tol),
     }
   })
+  const manual = items.filter((i) => !i.step.auto)
   return {
     items,
     known: Object.fromEntries(items.map((i) => [i.step.id, i.solved])),
-    solvedCount: items.filter((i) => i.solved).length,
-    score: items.filter((i) => i.status === 'correct').length,
-    total: steps.length,
+    solvedCount: manual.filter((i) => i.solved).length,
+    score: manual.filter((i) => i.status === 'correct').length,
+    total: manual.length,
     complete: items.every((i) => i.solved),
   }
 }

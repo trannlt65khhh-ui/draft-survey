@@ -6,6 +6,7 @@ import { STEP_GROUPS, parseAnswer } from '../utils/practiceSteps'
 const STATUS_BADGE = {
   correct: ['badge-teal', 'Đúng'],
   revealed: ['badge-amber', 'Đã xem đáp án'],
+  auto: ['badge-blue', 'Tự tra bảng'],
   wrong: ['badge-red', 'Chưa đúng'],
   open: ['badge-blue', 'Đang làm'],
   locked: ['badge-slate', 'Chưa mở'],
@@ -45,13 +46,25 @@ function StepRow({ item, ctx, scope, onAnswer }) {
       <div className="calc-step-formula mono">{step.formula}</div>
 
       {solved ? (
-        <div className="calc-step-result mono">
-          {step.worked(ctx)} ={' '}
-          <strong>
-            {fmt(expected, step.digits)} {step.unit}
-          </strong>
-          {status === 'correct' && <span className="calc-step-own">Bạn nhập: {entry.value}</span>}
-        </div>
+        <>
+          {status === 'auto' && (
+            <dl className="calc-inputs calc-inputs-compact">
+              {step.inputs(ctx).map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd className="mono">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div className="calc-step-result mono">
+            {step.worked(ctx)} ={' '}
+            <strong>
+              {fmt(expected, step.digits)} {step.unit}
+            </strong>
+            {status === 'correct' && <span className="calc-step-own">Bạn nhập: {entry.value}</span>}
+          </div>
+        </>
       ) : (
         <>
           <dl className="calc-inputs">
@@ -109,12 +122,13 @@ export default function StepList({ progress, ctx, scope, onAnswer }) {
   return groups.map((g) => {
     const items = progress.items.filter((i) => i.step.group === g)
     const done = items.filter((i) => i.solved).length
+    const isAutoGroup = items.every((i) => i.step.auto)
     return (
       <section className="card" key={g}>
         <div className="card-header">
           <h2 className="card-title">{STEP_GROUPS[g]}</h2>
-          <span className={`badge ${done === items.length ? 'badge-teal' : 'badge-slate'}`}>
-            {done}/{items.length}
+          <span className={`badge ${done === items.length ? (isAutoGroup ? 'badge-blue' : 'badge-teal') : 'badge-slate'}`}>
+            {isAutoGroup ? (done === items.length ? 'Tự động hiển thị' : 'Chờ tính QM') : `${done}/${items.length}`}
           </span>
         </div>
         <div className="calc-steps">
