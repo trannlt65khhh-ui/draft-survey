@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Database, Eye, Search, TrendingUp } from 'lucide-react'
+import { Database, Search, TrendingUp } from 'lucide-react'
 import { fmt, fmtSigned } from '../utils/draftCalc'
-import { bracketRows, hintFor, parseAnswer, reveal, within } from '../utils/practiceSteps'
+import { bracketRows, parseAnswer, reveal } from '../utils/practiceSteps'
 import { QUERY_COLUMNS, queryHydro, workedQuery } from '../utils/hydroQuery'
 
-const NO_ATTEMPT = { shown: false, answers: {}, checked: {} }
 const show = {
   displacement: (v) => fmt(v, 1),
   tpc: (v) => fmt(v, 2),
@@ -15,37 +14,16 @@ const show = {
 }
 const NOTES = { inside: 'Nội suy', outside: 'Ngoại suy, ngoài bảng', exact: 'Mớn cần tra' }
 
-/** Tra bảng thủy tĩnh tại mớn bất kỳ. Mớn không có trong bảng được nội suy và chèn thành một dòng của bảng */
+/** Tra bảng thủy tĩnh tại mớn bất kỳ. Mớn không có trong bảng được tự động nội suy, hiển thị công thức và chèn thành một dòng của bảng */
 export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known, vessel }) {
   const [text, setText] = useState(known.initial.quarterMean ? initialCalc.quarterMean.toFixed(3) : '5')
   const [filter, setFilter] = useState('')
-  const [saved, setSaved] = useState(null)
   const wrapRef = useRef(null)
   const rowRef = useRef(null)
 
   const draft = parseAnswer(text)
   const query = queryHydro(hydroTable, draft)
   const { kind, row: found } = query
-  // Phần đã làm chỉ có giá trị với đúng mớn và đúng bảng đó
-  const attempt = saved?.draft === draft && saved.table === hydroTable ? saved : NO_ATTEMPT
-  const save = (patch) => setSaved({ ...attempt, ...patch, draft, table: hydroTable })
-  const practiceDone = known.initial.mtc2 && known.final.mtc2
-  const all = kind === 'exact' || practiceDone || attempt.shown
-  const isOpen = (key) => Boolean(found) && (all || Boolean(attempt.checked[key]?.ok))
-  const complete = QUERY_COLUMNS.every((c) => isOpen(c.key))
-  const canSee = (key) => isOpen(key) || (Boolean(found) && complete)
-
-  const check = () => {
-    const checked = {}
-    for (const c of QUERY_COLUMNS) {
-      const raw = attempt.answers[c.key]
-      if (!raw?.trim()) continue
-      const value = parseAnswer(raw)
-      const ok = value !== null && within(value, found[c.key], c.tol)
-      checked[c.key] = { ok, hint: ok ? '' : value === null ? 'Không phải là số.' : hintFor(value, found[c.key], c.tol) }
-    }
-    save({ checked })
-  }
 
   // Bảng hiển thị: các dòng khớp ô lọc, cộng dòng của mớn cần tra
   const wanted = filter.trim().replace(',', '.')
@@ -60,7 +38,6 @@ export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known,
 
   const changeDraft = (value) => {
     setText(value)
-    setSaved(null)
   }
   const setQuery = (value) => {
     changeDraft(value)
@@ -110,12 +87,12 @@ export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known,
             {QUERY_COLUMNS.map((c) => (
               <div key={c.key} className={`hydro-value ${c.key === 'displacement' ? 'main' : ''}`}>
                 <div className="kpi-label">{c.label}</div>
-                <div className="mono">{found ? reveal(canSee(c.key), `${show[c.key](found[c.key])} ${c.unit}`) : '—'}</div>
+                <div className="mono">{found ? `${show[c.key](found[c.key])} ${c.unit}` : '—'}</div>
               </div>
             ))}
             <div className="hydro-value">
               <div className="kpi-label">KB / KMT</div>
-              <div className="mono">{found ? reveal(canSee('kb'), `${show.kb(found.kb)} / ${show.kmt(found.kmt)}`) : '—'}</div>
+              <div className="mono">{found ? `${show.kb(found.kb)} / ${show.kmt(found.kmt)}` : '—'}</div>
             </div>
           </div>
 
@@ -124,50 +101,21 @@ export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known,
           {kind === 'exact' && <div className="field-hint">Mớn này có sẵn trong bảng, không cần nội suy.</div>}
 
           {extra && (
-            <div className="field-hint">
-              {kind === 'inside' ? 'Mớn này không có trong bảng, nội suy giữa' : 'Tính theo hai dòng'} mớn <strong className="mono">{fmt(query.lo.draft, 2)} m</strong> và{' '}
-              <strong className="mono">{fmt(query.hi.draft, 2)} m</strong>.
-              {!complete && ' Bấm Hiện đáp án, hoặc tự tính rồi nhập vào bên dưới để kiểm tra.'}
-            </div>
-          )}
-
-          {extra && !complete && (
-            <form
-              className="hydro-check"
-              onSubmit={(e) => {
-                e.preventDefault()
-                check()
-              }}
-            >
-              {QUERY_COLUMNS.map((c) => {
-                const result = attempt.checked[c.key]
-                return (
-                  <div className="field" key={c.key}>
-                    <label>{c.label} bạn tính
-                      <span className="input-group" style={{ marginTop: 5 }}>
-                        <input
-                          className="input mono" inputMode="decimal" value={attempt.answers[c.key] ?? ''}
-                          onChange={(e) => save({ answers: { ...attempt.answers, [c.key]: e.target.value }, checked: { ...attempt.checked, [c.key]: undefined } })}
-                        />
-                        <span className="input-unit">{c.unit}</span>
-                      </span>
-                    </label>
-                    {result && <span role="status" className={`hydro-mark ${result.ok ? 'ok' : 'bad'}`}>{result.ok ? 'Đúng' : `Chưa đúng. ${result.hint}`}</span>}
-                  </div>
-                )
-              })}
-              <div className="hydro-actions">
-                <button type="submit" className="btn btn-primary btn-sm" disabled={!QUERY_COLUMNS.some((c) => attempt.answers[c.key]?.trim())}><Check size={13} /> Kiểm tra</button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => save({ shown: true })}><Eye size={13} /> Hiện đáp án</button>
+            <>
+              <div className="field-hint">
+                {kind === 'inside' ? 'Mớn này không có trong bảng, tự động nội suy giữa' : 'Tính theo hai dòng'} mớn{' '}
+                <strong className="mono">{fmt(query.lo.draft, 2)} m</strong> và{' '}
+                <strong className="mono">{fmt(query.hi.draft, 2)} m</strong>.
               </div>
-            </form>
-          )}
-
-          {extra && complete && (
-            <div className="hydro-worked">
-              <div>Dưới + (Mớn - Mớn dưới) / (Mớn trên - Mớn dưới) × (Trên - Dưới)</div>
-              {QUERY_COLUMNS.map((c) => <div key={c.key}><strong>{c.label}</strong> = <span className="mono">{workedQuery(query, c.key)}</span></div>)}
-            </div>
+              <div className="hydro-worked">
+                <div>Công thức: <strong>Dưới + (Mớn - Mớn dưới) / (Mớn trên - Mớn dưới) × (Trên - Dưới)</strong></div>
+                {QUERY_COLUMNS.map((c) => (
+                  <div key={c.key}>
+                    <strong>{c.label}</strong> = <span className="mono">{workedQuery(query, c.key)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -222,7 +170,7 @@ export default function HydroLookup({ hydroTable, initialCalc, finalCalc, known,
                     onClick={added ? undefined : () => changeDraft(String(row.draft))}
                   >
                     <td className="num"><strong>{fmt(row.draft, added && Math.abs(row.draft * 100 - Math.round(row.draft * 100)) > 1e-6 ? 3 : 2)}</strong></td>
-                    {Object.keys(show).map((k) => <td key={k} className="num">{reveal(!added || canSee(k), show[k](row[k]))}</td>)}
+                    {Object.keys(show).map((k) => <td key={k} className="num">{show[k](row[k])}</td>)}
                     <td>
                       {isQuery && <span className="row-query-note">{NOTES[kind]}</span>}{' '}
                       {nearInit && <span className="badge badge-blue">QM Ban đầu</span>}{' '}
