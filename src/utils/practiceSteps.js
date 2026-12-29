@@ -487,8 +487,8 @@ export function evaluateSteps(steps, ctx, answers, ready = true) {
   const items = steps.map((step) => {
     const expected = step.answer(ctx)
     const entry = answers?.[step.id]
-    if (!open) return { step, expected, entry, status: 'locked', solved: false }
     if (step.auto) return { step, expected, entry, status: 'auto', solved: true }
+    if (!open) return { step, expected, entry, status: 'locked', solved: false }
     const ok = entry != null && within(entry.value, expected, step.tol)
     if (ok) return { step, expected, entry, status: entry.revealed ? 'revealed' : 'correct', solved: true }
     open = false
