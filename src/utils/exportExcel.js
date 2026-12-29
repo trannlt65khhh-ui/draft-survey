@@ -374,31 +374,35 @@ export function buildDraftSurveyWorkbookData({
     hydroLookupCell(`E${cRef.quarterMean.row}-0.5`, 'E', initialCalc.mtc2, '0.0000'),
     hydroLookupCell(`F${cRef.quarterMean.row}-0.5`, 'E', finalCalc.mtc2, '0.0000'),
     'INDEX/MATCH nội suy cột MTC tại mớn QM - 0.50 m', hydroSource, 'mtc2')
+  addCalcRow(21, '3. Tra bảng thủy tĩnh', 'Thay đổi mômen chênh mớn (dMTC/dZ)', 'MT·m/cm',
+    fCell(`E${cRef.mtc1.row}-E${cRef.mtc2.row}`, initialCalc.dMtcDz, '+0.0000;-0.0000;0.0000'),
+    fCell(`F${cRef.mtc1.row}-F${cRef.mtc2.row}`, finalCalc.dMtcDz, '+0.0000;-0.0000;0.0000'),
+    'MTC₁ - MTC₂ (chênh lệch MTC trên 1 m thay đổi mớn)', 'Dùng cho Hiệu chỉnh chúi lần 2 (Nemoto)', 'dMtcDz')
 
   // 4. Hiệu chỉnh chúi & tỷ trọng
-  addCalcRow(21, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh chúi lần 1 (First Trim Corr)', 'MT',
+  addCalcRow(22, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh chúi lần 1 (First Trim Corr)', 'MT',
     fCell(`(${V.lcfSign}*E${cRef.trueTrim.row}*E${cRef.tpc.row}*E${cRef.lcf.row}*100)/${V.lbp}`, initialCalc.trimCorr1, '+0.00;-0.00;0.00'),
     fCell(`(${V.lcfSign}*F${cRef.trueTrim.row}*F${cRef.tpc.row}*F${cRef.lcf.row}*100)/${V.lbp}`, finalCalc.trimCorr1, '+0.00;-0.00;0.00'),
     '(dấu_LCF × True Trim × TPC × LCF × 100) / LBP', 'Chuẩn UNECE Draft Survey (First Trim Correction)', 'trimCorr1')
-  addCalcRow(22, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh chúi lần 2 (Nemoto)', 'MT',
-    fCell(`(50*POWER(E${cRef.trueTrim.row},2)*(E${cRef.mtc1.row}-E${cRef.mtc2.row}))/${V.lbp}`, initialCalc.trimCorr2, '+0.00;-0.00;0.00'),
-    fCell(`(50*POWER(F${cRef.trueTrim.row},2)*(F${cRef.mtc1.row}-F${cRef.mtc2.row}))/${V.lbp}`, finalCalc.trimCorr2, '+0.00;-0.00;0.00'),
-    '50 × True Trim² × (MTC₁ - MTC₂) / LBP', 'Công thức Nemoto / UNECE (Second Trim Correction)', 'trimCorr2')
-  addCalcRow(23, '4. Hiệu chỉnh chúi & ρ', 'Lượng giãn nước sau HC chúi (1.025)', 'MT',
+  addCalcRow(23, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh chúi lần 2 (Nemoto)', 'MT',
+    fCell(`(50*POWER(E${cRef.trueTrim.row},2)*E${cRef.dMtcDz.row})/${V.lbp}`, initialCalc.trimCorr2, '+0.00;-0.00;0.00'),
+    fCell(`(50*POWER(F${cRef.trueTrim.row},2)*F${cRef.dMtcDz.row})/${V.lbp}`, finalCalc.trimCorr2, '+0.00;-0.00;0.00'),
+    '50 × True Trim² × (dMTC/dZ) / LBP', 'Công thức Nemoto / UNECE (Second Trim Correction)', 'trimCorr2')
+  addCalcRow(24, '4. Hiệu chỉnh chúi & ρ', 'Lượng giãn nước sau HC chúi (1.025)', 'MT',
     fCell(`E${cRef.dispSW.row}+E${cRef.trimCorr1.row}+E${cRef.trimCorr2.row}`, initialCalc.dispTrimCorrected, '#,##0.00'),
     fCell(`F${cRef.dispSW.row}+F${cRef.trimCorr1.row}+F${cRef.trimCorr2.row}`, finalCalc.dispTrimCorrected, '#,##0.00'),
     'Disp SW + Trim Corr 1 + Trim Corr 2', 'Chuẩn UNECE Draft Survey', 'dispTrimCorrected')
-  addCalcRow(24, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh tỷ trọng nước cảng', 'MT',
+  addCalcRow(25, '4. Hiệu chỉnh chúi & ρ', 'Hiệu chỉnh tỷ trọng nước cảng', 'MT',
     fCell(`E${cRef.dispTrimCorrected.row}*(${I.dockDensity}-${V.stdDensity})/${V.stdDensity}`, initialCalc.densityCorr, '+#,##0.00;-#,##0.00;0.00'),
     fCell(`F${cRef.dispTrimCorrected.row}*(${F.dockDensity}-${V.stdDensity})/${V.stdDensity}`, finalCalc.densityCorr, '+#,##0.00;-#,##0.00;0.00'),
     'Disp sau HC chúi × (ρ_cảng - 1.025) / 1.025', 'Chuẩn UNECE Draft Survey (Density Correction)', 'densityCorr')
-  addCalcRow(25, '4. Hiệu chỉnh chúi & ρ', 'Lượng giãn nước hiệu chỉnh (Disp Corrected)', 'MT',
+  addCalcRow(26, '4. Hiệu chỉnh chúi & ρ', 'Lượng giãn nước hiệu chỉnh (Disp Corrected)', 'MT',
     fCell(`E${cRef.dispTrimCorrected.row}+E${cRef.densityCorr.row}`, initialCalc.dispCorrected, '#,##0.00'),
     fCell(`F${cRef.dispTrimCorrected.row}+F${cRef.densityCorr.row}`, finalCalc.dispCorrected, '#,##0.00'),
     'Disp sau HC chúi + Density Corr', 'Chuẩn UNECE Draft Survey', 'dispCorrected')
 
   // 5. Khấu trừ két & Net Displacement (liên kết trực tiếp bằng SUMIF từ bảng chi tiết két bên dưới)
-  // 12 dòng tiếp theo (#26..#37) + 1 dòng trống + 1 dòng tiêu đề bảng + 1 dòng header cột
+  // 12 dòng tiếp theo (#27..#38) + 1 dòng trống + 1 dòng tiêu đề bảng + 1 dòng header cột
   const tankHeaderTitleRow = calcRows.length + 14
   const tankDetailStartRow = tankHeaderTitleRow + 2
   const tankDetailEndRow = tankDetailStartRow + Math.max(0, tanks.length - 1)
@@ -409,57 +413,57 @@ export function buildDraftSurveyWorkbookData({
   const sumGroupFormula = (col, cat) =>
     tanks.length ? `SUMIF($${tankCatCol}$${tankDetailStartRow}:$${tankCatCol}$${tankDetailEndRow},"${cat}",$${col}$${tankDetailStartRow}:$${col}$${tankDetailEndRow})` : '0'
 
-  addCalcRow(26, '5. Khấu trừ & Net Disp', 'Nước dằn (BW)', 'MT',
+  addCalcRow(27, '5. Khấu trừ & Net Disp', 'Nước dằn (BW)', 'MT',
     fCell(sumGroupFormula(tankWInitCol, 'BW'), initialCalc.deductiblesByGroup.ballast, '#,##0.00'),
     fCell(sumGroupFormula(tankWFinCol, 'BW'), finalCalc.deductiblesByGroup.ballast, '#,##0.00'),
     'SUMIF(nhóm = "BW", khối lượng két)', `Tổng hợp từ bảng chi tiết két bên dưới (${tankSource})`, 'bw')
-  addCalcRow(27, '5. Khấu trừ & Net Disp', 'Nước ngọt (FW)', 'MT',
+  addCalcRow(28, '5. Khấu trừ & Net Disp', 'Nước ngọt (FW)', 'MT',
     fCell(sumGroupFormula(tankWInitCol, 'FW'), initialCalc.deductiblesByGroup.freshWater, '#,##0.00'),
     fCell(sumGroupFormula(tankWFinCol, 'FW'), finalCalc.deductiblesByGroup.freshWater, '#,##0.00'),
     'SUMIF(nhóm = "FW", khối lượng két)', `Tổng hợp từ bảng chi tiết két bên dưới (${tankSource})`, 'fw')
-  addCalcRow(28, '5. Khấu trừ & Net Disp', 'Dầu nặng (HFO)', 'MT',
+  addCalcRow(29, '5. Khấu trừ & Net Disp', 'Dầu nặng (HFO)', 'MT',
     fCell(sumGroupFormula(tankWInitCol, 'FO'), initialCalc.deductiblesByGroup.fuelOil, '#,##0.00'),
     fCell(sumGroupFormula(tankWFinCol, 'FO'), finalCalc.deductiblesByGroup.fuelOil, '#,##0.00'),
     'SUMIF(nhóm = "FO", khối lượng két)', `Tổng hợp từ bảng chi tiết két bên dưới (${tankSource})`, 'fo')
-  addCalcRow(29, '5. Khấu trừ & Net Disp', 'Dầu DO (MDO)', 'MT',
+  addCalcRow(30, '5. Khấu trừ & Net Disp', 'Dầu DO (MDO)', 'MT',
     fCell(sumGroupFormula(tankWInitCol, 'DO'), initialCalc.deductiblesByGroup.dieselOil, '#,##0.00'),
     fCell(sumGroupFormula(tankWFinCol, 'DO'), finalCalc.deductiblesByGroup.dieselOil, '#,##0.00'),
     'SUMIF(nhóm = "DO", khối lượng két)', `Tổng hợp từ bảng chi tiết két bên dưới (${tankSource})`, 'do')
-  addCalcRow(30, '5. Khấu trừ & Net Disp', 'Dầu nhờn (LO)', 'MT',
+  addCalcRow(31, '5. Khấu trừ & Net Disp', 'Dầu nhờn (LO)', 'MT',
     fCell(sumGroupFormula(tankWInitCol, 'LO'), initialCalc.deductiblesByGroup.lubOil, '#,##0.00'),
     fCell(sumGroupFormula(tankWFinCol, 'LO'), finalCalc.deductiblesByGroup.lubOil, '#,##0.00'),
     'SUMIF(nhóm = "LO", khối lượng két)', `Tổng hợp từ bảng chi tiết két bên dưới (${tankSource})`, 'lo')
-  addCalcRow(31, '5. Khấu trừ & Net Disp', 'Khấu trừ khác (Others / Slops)', 'MT',
+  addCalcRow(32, '5. Khấu trừ & Net Disp', 'Khấu trừ khác (Others / Slops)', 'MT',
     fCell(`${I.otherDeductible}+${sumGroupFormula(tankWInitCol, 'OT')}`, initialCalc.deductiblesByGroup.others, '#,##0.00'),
     fCell(`${F.otherDeductible}+${sumGroupFormula(tankWFinCol, 'OT')}`, finalCalc.deductiblesByGroup.others, '#,##0.00'),
     'Khấu trừ khác + SUMIF(nhóm = "OT")', 'Sheet "Du lieu dau vao" + bảng chi tiết két', 'others')
-  addCalcRow(32, '5. Khấu trừ & Net Disp', 'Tổng khấu trừ (Total Deductibles)', 'MT',
+  addCalcRow(33, '5. Khấu trừ & Net Disp', 'Tổng khấu trừ (Total Deductibles)', 'MT',
     fCell(`SUM(E${cRef.bw.row}:E${cRef.others.row})`, initialCalc.totalDeductibles, '#,##0.00'),
     fCell(`SUM(F${cRef.bw.row}:F${cRef.others.row})`, finalCalc.totalDeductibles, '#,##0.00'),
     'BW + FW + HFO + MDO + LO + Khác', 'Chuẩn UNECE Draft Survey', 'totalDeductibles')
-  addCalcRow(33, '5. Khấu trừ & Net Disp', 'Lượng giãn nước ròng (Net Displacement)', 'MT',
+  addCalcRow(34, '5. Khấu trừ & Net Disp', 'Lượng giãn nước ròng (Net Displacement)', 'MT',
     fCell(`E${cRef.dispCorrected.row}-E${cRef.totalDeductibles.row}`, initialCalc.netDisplacement, '#,##0.00'),
     fCell(`F${cRef.dispCorrected.row}-F${cRef.totalDeductibles.row}`, finalCalc.netDisplacement, '#,##0.00'),
     'Disp Corrected - Total Deductibles', 'Chuẩn UNECE Draft Survey', 'netDisp')
 
   // 6. Kết luận
   const isLoading = vessel.operation !== 'discharging'
-  addCalcRow(34, '6. Kết luận', 'Hằng số tàu (Constant)', 'MT',
+  addCalcRow(35, '6. Kết luận', 'Hằng số tàu (Constant)', 'MT',
     fCell(`${isLoading ? `E${cRef.netDisp.row}` : `F${cRef.netDisp.row}`}-${V.lightship}`, summary.calculatedConstant, '#,##0.00'),
     '',
     isLoading ? 'Net Disp Ban đầu - Lightship' : 'Net Disp Cuối - Lightship',
     'Xác định tại đợt tàu không hàng (Loading→Initial, Discharging→Final)', 'constant')
-  addCalcRow(35, '6. Kết luận', 'Khối lượng hàng khảo sát', 'MT',
+  addCalcRow(36, '6. Kết luận', 'Khối lượng hàng khảo sát', 'MT',
     fCell(isLoading ? `F${cRef.netDisp.row}-E${cRef.netDisp.row}` : `E${cRef.netDisp.row}-F${cRef.netDisp.row}`, summary.cargoWeight, '#,##0.00'),
     '',
     isLoading ? 'Net Disp Cuối - Net Disp Ban đầu' : 'Net Disp Ban đầu - Net Disp Cuối',
     'Chuẩn UNECE Draft Survey', 'cargoWeight')
-  addCalcRow(36, '6. Kết luận', 'Chênh lệch so với B/L (MT)', 'MT',
+  addCalcRow(37, '6. Kết luận', 'Chênh lệch so với B/L (MT)', 'MT',
     fCell(`E${cRef.cargoWeight.row}-${V.blWeight}`, summary.blDiff, '+#,##0.00;-#,##0.00;0.00'),
     '',
     'Khối lượng hàng - B/L',
     'So sánh với vận đơn (sheet "Du lieu dau vao")', 'blDiff')
-  addCalcRow(37, '6. Kết luận', 'Chênh lệch so với B/L (%)', '%',
+  addCalcRow(38, '6. Kết luận', 'Chênh lệch so với B/L (%)', '%',
     fCell(`IF(${V.blWeight}>0,(E${cRef.blDiff.row}/${V.blWeight})*100,0)`, summary.blDiffPct, '+0.000;-0.000;0.000'),
     '',
     '(Chênh lệch / B/L) × 100',

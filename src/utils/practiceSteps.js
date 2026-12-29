@@ -197,6 +197,22 @@ export const STAGE_STEPS = [
   lookupStep('lcf', 'LCF tại QM', 'm', 0.02, 'lcf', qmOf, 'QM', ({ calc }) => calc.hydro.lcf),
   lookupStep('mtc1', 'MTC₁ tại QM + 0.50 m', 'MT·m/cm', 0.02, 'mtc', (c) => c.quarterMean + 0.5, 'QM + 0.50', ({ calc }) => calc.mtc1),
   lookupStep('mtc2', 'MTC₂ tại QM - 0.50 m', 'MT·m/cm', 0.02, 'mtc', (c) => c.quarterMean - 0.5, 'QM - 0.50', ({ calc }) => calc.mtc2),
+  {
+    id: 'dMtcDz',
+    group: 'hydro',
+    auto: true,
+    label: 'Lượng thay đổi mômen chênh mớn (dMTC/dZ = ΔMTC)',
+    formula: 'MTC₁ - MTC₂   (MTC tại QM + 0.50 m − MTC tại QM - 0.50 m)',
+    unit: 'MT·m/cm',
+    digits: 2,
+    tol: 0.02,
+    answer: ({ calc }) => calc.dMtcDz,
+    inputs: ({ calc }) => [
+      ['MTC₁ (QM + 0.50)', `${fmt(calc.mtc1, 2)} MT·m/cm`],
+      ['MTC₂ (QM - 0.50)', `${fmt(calc.mtc2, 2)} MT·m/cm`],
+    ],
+    worked: ({ calc }) => `${fmt(calc.mtc1, 2)} - ${p(calc.mtc2, 2)}`,
+  },
 
   {
     id: 'trimCorr1',
@@ -220,7 +236,7 @@ export const STAGE_STEPS = [
     id: 'trimCorr2',
     group: 'corr',
     label: 'Hiệu chỉnh chúi lần 2 (Nemoto)',
-    formula: '50 × Trim² × (MTC₁ - MTC₂) / LBP',
+    formula: '50 × Trim² × (dMTC/dZ) / LBP   với dMTC/dZ = MTC₁ - MTC₂',
     unit: 'MT',
     digits: 2,
     tol: 0.1,
@@ -229,10 +245,11 @@ export const STAGE_STEPS = [
       ['Trim thực', s4(calc.trueTrim)],
       ['MTC₁', fmt(calc.mtc1, 4)],
       ['MTC₂', fmt(calc.mtc2, 4)],
+      ['dMTC/dZ (ΔMTC)', fmt(calc.dMtcDz, 4)],
       ['LBP', `${fmt(Number(vessel.lbp), 2)} m`],
     ],
     worked: ({ calc, vessel }) =>
-      `50 × ${p(calc.trueTrim)}² × (${fmt(calc.mtc1, 4)} - ${fmt(calc.mtc2, 4)}) / ${fmt(Number(vessel.lbp), 2)}`,
+      `50 × ${p(calc.trueTrim)}² × ${p(calc.dMtcDz)} / ${fmt(Number(vessel.lbp), 2)}`,
   },
   {
     id: 'densityCorr',
