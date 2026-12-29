@@ -364,11 +364,45 @@ export default function OverviewView({
                 />
               </div>
               <div className="field">
+                <label>Loại tàu (Vessel Type)</label>
+                <input
+                  className="input"
+                  value={vessel.vesselType ?? ''}
+                  onChange={(e) => handleVesselChange('vesselType', e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Hô hiệu (Call Sign)</label>
+                <input
+                  className="input mono"
+                  value={vessel.callSign ?? ''}
+                  onChange={(e) => handleVesselChange('callSign', e.target.value)}
+                />
+              </div>
+              <div className="field">
                 <label>Quốc tịch (Flag)</label>
                 <input
                   className="input"
                   value={vessel.flag}
                   onChange={(e) => handleVesselChange('flag', e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Cảng đăng ký (Port of Registry)</label>
+                <input
+                  className="input"
+                  value={vessel.portOfRegistry ?? ''}
+                  onChange={(e) => handleVesselChange('portOfRegistry', e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Năm đóng (Year Built)</label>
+                <input
+                  className="input mono"
+                  type="number"
+                  step="1"
+                  value={vessel.yearBuilt ?? ''}
+                  onChange={(e) => handleVesselChange('yearBuilt', e.target.value, true)}
                 />
               </div>
               <div className="field">
@@ -445,13 +479,26 @@ export default function OverviewView({
             <div className="card-header">
               <h2 className="card-title">
                 <Compass size={16} color="#0284c7" />
-                Thông số hình học & đường vuông góc
+                Thông số kỹ thuật tàu (Ship&apos;s Particulars)
               </h2>
             </div>
             <div className="card-body stack-md">
               <div className="grid-3">
                 <div className="field">
-                  <label>LBP</label>
+                  <label>LOA (Dài toàn bộ)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.1"
+                      value={vessel.loa ?? ''}
+                      onChange={(e) => handleVesselChange('loa', e.target.value, true)}
+                    />
+                    <span className="input-unit">m</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>LBP (Giữa 2 ĐVG)</label>
                   <div className="input-group">
                     <input
                       className="input mono"
@@ -464,7 +511,102 @@ export default function OverviewView({
                   </div>
                 </div>
                 <div className="field">
-                  <label>Lightship</label>
+                  <label>LBM (Giữa 2 thước)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="text"
+                      readOnly
+                      value={fmt(stageCalc.lbm, 2)}
+                      style={{ background: '#f1f5f9', fontWeight: 700, color: '#0369a1' }}
+                    />
+                    <span className="input-unit">m</span>
+                  </div>
+                  <span className="field-hint">Tự tính: LBP - lF - lA</span>
+                </div>
+                <div className="field">
+                  <label>Breadth (Chiều rộng)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.1"
+                      value={vessel.breadth ?? ''}
+                      onChange={(e) => handleVesselChange('breadth', e.target.value, true)}
+                    />
+                    <span className="input-unit">m</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Depth (Chiều cao mạn)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.1"
+                      value={vessel.depth ?? ''}
+                      onChange={(e) => handleVesselChange('depth', e.target.value, true)}
+                    />
+                    <span className="input-unit">m</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Summer Draft (Mớn hè)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="0.01"
+                      value={vessel.summerDraft ?? ''}
+                      onChange={(e) => handleVesselChange('summerDraft', e.target.value, true)}
+                    />
+                    <span className="input-unit">m</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Gross Tonnage (GT)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="1"
+                      value={vessel.grossTonnage ?? ''}
+                      onChange={(e) => handleVesselChange('grossTonnage', e.target.value, true)}
+                    />
+                    <span className="input-unit">GT</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Net Tonnage (NT)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="1"
+                      value={vessel.netTonnage ?? ''}
+                      onChange={(e) => handleVesselChange('netTonnage', e.target.value, true)}
+                    />
+                    <span className="input-unit">NT</span>
+                  </div>
+                </div>
+                <div className="field">
+                  <label>Deadweight (DWT)</label>
+                  <div className="input-group">
+                    <input
+                      className="input mono"
+                      type="number"
+                      step="1"
+                      value={vessel.dwt ?? ''}
+                      onChange={(e) => handleVesselChange('dwt', e.target.value, true)}
+                    />
+                    <span className="input-unit">MT</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid-2">
+                <div className="field">
+                  <label>Lightship (Tàu không)</label>
                   <div className="input-group">
                     <input
                       className="input mono"

@@ -200,7 +200,15 @@ export const EXAMPLE_TANK_TEXT = tanksToText(DEFAULT_TANKS)
 // ---------- Bản nháp ----------
 
 export const VESSEL_NUMBERS = [
+  { key: 'loa', label: 'LOA', unit: 'm', min: 10, max: 550, optional: true },
   { key: 'lbp', label: 'LBP', unit: 'm', min: 10, max: 500 },
+  { key: 'breadth', label: 'Breadth (Chiều rộng)', unit: 'm', min: 2, max: 90, optional: true },
+  { key: 'depth', label: 'Depth (Chiều cao mạn)', unit: 'm', min: 1, max: 60, optional: true },
+  { key: 'summerDraft', label: 'Mớn nước mùa hè', unit: 'm', min: 0.3, max: 35, optional: true },
+  { key: 'grossTonnage', label: 'Gross Tonnage (GT)', unit: 'GT', min: 1, max: 500000, big: true, optional: true },
+  { key: 'netTonnage', label: 'Net Tonnage (NT)', unit: 'NT', min: 1, max: 500000, big: true, optional: true },
+  { key: 'dwt', label: 'Deadweight (DWT)', unit: 'MT', min: 1, max: 600000, big: true, optional: true },
+  { key: 'yearBuilt', label: 'Năm đóng', unit: 'năm', min: 1900, max: 2100, optional: true },
   { key: 'lightship', label: 'Lightship', unit: 'MT', min: 10, max: 200000, big: true },
   { key: 'declaredConstant', label: 'Hằng số khai báo', unit: 'MT', min: -5000, max: 20000 },
   { key: 'dF', label: 'lF (từ FP → thước mũi)', unit: 'm', min: -50, max: 100, hint: '+ nếu thước sau FP' },
@@ -210,8 +218,11 @@ export const VESSEL_NUMBERS = [
 ]
 export const VESSEL_TEXTS = [
   { key: 'name', label: 'Tên tàu' },
+  { key: 'vesselType', label: 'Loại tàu' },
   { key: 'imo', label: 'Số IMO' },
+  { key: 'callSign', label: 'Hô hiệu (Call Sign)' },
   { key: 'flag', label: 'Quốc tịch' },
+  { key: 'portOfRegistry', label: 'Cảng đăng ký' },
   { key: 'port', label: 'Cảng khảo sát' },
   { key: 'cargoType', label: 'Loại hàng' },
   { key: 'surveyor', label: 'Giám định viên' },
@@ -245,9 +256,10 @@ export function newDraft() {
     title: '',
     subtitle: '',
     vessel: {
-      name: '', imo: '', flag: '', port: '', cargoType: '', surveyor: '', master: '',
+      name: '', vesselType: '', imo: '', callSign: '', flag: '', portOfRegistry: '', port: '', cargoType: '', surveyor: '', master: '',
       operation: 'loading', surveyDate: date, lcfConvention: 'aft',
-      lbp: '', lightship: '', declaredConstant: 0, dF: '', dM: '', dA: '', blWeight: '',
+      loa: '', lbp: '', breadth: '', depth: '', summerDraft: '', grossTonnage: '', netTonnage: '', dwt: '', yearBuilt: '',
+      lightship: '', declaredConstant: 0, dF: '', dM: '', dA: '', blWeight: '',
     },
     hydroMode: 'own',
     hydroText: '',
@@ -324,7 +336,14 @@ export function buildSample(draft) {
     surveyDate: String(draft.vessel.surveyDate || today()),
   }
   for (const f of VESSEL_TEXTS) vessel[f.key] = String(draft.vessel[f.key] ?? '').trim()
-  for (const f of VESSEL_NUMBERS) vessel[f.key] = number('ship', f.label, draft.vessel[f.key], f)
+  for (const f of VESSEL_NUMBERS) {
+    const raw = draft.vessel[f.key]
+    if (f.optional && (raw === '' || raw === null || raw === undefined)) {
+      vessel[f.key] = ''
+    } else {
+      vessel[f.key] = number('ship', f.label, raw, f)
+    }
+  }
   if (!vessel.name) errors.push({ tab: 'ship', text: 'Tên tàu: chưa nhập.' })
   if (vessel.lbp && vessel.lbp - vessel.dF - vessel.dA < vessel.lbp / 2) {
     errors.push({ tab: 'ship', text: 'lF và lA quá lớn so với LBP.' })

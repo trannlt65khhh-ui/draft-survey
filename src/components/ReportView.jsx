@@ -169,16 +169,20 @@ export default function ReportView({
         </div>
 
         {/* Vessel Info Grid */}
-        <div className="report-section-title">I. Thông tin tàu &amp; chuyến hàng (Vessel Particulars)</div>
+        <div className="report-section-title">I. Thông tin tàu &amp; chuyến hàng (Ship&apos;s Particulars)</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 28px', fontSize: 12.5, padding: '4px 6px' }}>
-          <div><strong>Tên tàu:</strong> {vessel.name}</div>
+          <div><strong>Tên tàu:</strong> {vessel.name} {vessel.vesselType ? `(${vessel.vesselType})` : ''}</div>
           <div><strong>Cảng khảo sát:</strong> {vessel.port}</div>
-          <div><strong>Số IMO:</strong> <span className="mono">{vessel.imo}</span> · <strong>Quốc tịch:</strong> {vessel.flag}</div>
+          <div><strong>Số IMO:</strong> <span className="mono">{vessel.imo}</span> · <strong>Hô hiệu:</strong> <span className="mono">{vessel.callSign || '—'}</span></div>
           <div><strong>Loại hàng:</strong> {vessel.cargoType}</div>
-          <div><strong>LBP:</strong> <span className="mono">{fmt(vessel.lbp, 2)} m</span> · <strong>Lightship:</strong> <span className="mono">{fmt(vessel.lightship, 1)} MT</span></div>
-          <div><strong>lF / lM / lA:</strong> <span className="mono">{fmt(vessel.dF, 2)} / {fmt(vessel.dM, 2)} / {fmt(vessel.dA, 2)} m</span></div>
+          <div><strong>Quốc tịch / Cảng ĐK:</strong> {vessel.flag || '—'} / {vessel.portOfRegistry || '—'} · <strong>Năm đóng:</strong> <span className="mono">{vessel.yearBuilt || '—'}</span></div>
           <div><strong>Thời điểm Ban đầu:</strong> {(initialStage?.timestamp || '—').replace('T', ' ')}</div>
+          <div><strong>LOA / LBP / LBM:</strong> <span className="mono">{vessel.loa ? fmt(vessel.loa, 2) : '—'} / {fmt(vessel.lbp, 2)} / {fmt(initialCalc.lbm, 2)} m</span></div>
           <div><strong>Thời điểm Cuối cùng:</strong> {(finalStage?.timestamp || '—').replace('T', ' ')}</div>
+          <div><strong>Breadth / Depth / Mớn hè:</strong> <span className="mono">{vessel.breadth ? fmt(vessel.breadth, 2) : '—'} / {vessel.depth ? fmt(vessel.depth, 2) : '—'} / {vessel.summerDraft ? fmt(vessel.summerDraft, 2) : '—'} m</span></div>
+          <div><strong>lF / lM / lA:</strong> <span className="mono">{fmt(vessel.dF, 2)} / {fmt(vessel.dM, 2)} / {fmt(vessel.dA, 2)} m</span></div>
+          <div><strong>GT / NT:</strong> <span className="mono">{vessel.grossTonnage ? fmt(vessel.grossTonnage, 0) : '—'} GT / {vessel.netTonnage ? fmt(vessel.netTonnage, 0) : '—'} NT</span></div>
+          <div><strong>DWT / Lightship:</strong> <span className="mono">{vessel.dwt ? fmt(vessel.dwt, 0) : '—'} MT / {fmt(vessel.lightship, 1)} MT</span></div>
         </div>
 
         {/* Draft Readings Matrix */}

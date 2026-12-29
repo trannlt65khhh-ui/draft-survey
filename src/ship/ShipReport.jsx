@@ -53,10 +53,16 @@ export default function ShipReport({ check, survey, result, onExcel, onGo }) {
     ? KEYS.filter((k) => !result.stages[k].calc).map((k) => [k, `Đợt ${STAGES[k]}`, [...result.stages[k].errors, ...result.stages[k].missing]])
     : [['ship', 'Hồ sơ tàu', [...check.errors, ...check.missing]]]
 
+  const lbm = f.lbp !== null && f.dF !== null && f.dA !== null ? f.lbp - f.dF - f.dA : null
   const particulars = [
-    ['Tên tàu', f.name || NONE], ['Số IMO', f.imo || NONE],
-    ['Quốc tịch', f.flag || NONE], ['LBP', num(f.lbp, 2, 'm')],
-    ['Chiều rộng tàu', num(f.breadth, 2, 'm')], ['Mớn nước mùa hè', num(f.summerDraft, 2, 'm')],
+    ['Tên tàu', f.name || NONE], ['Loại tàu', f.vesselType || NONE],
+    ['Số IMO', f.imo || NONE], ['Hô hiệu (Call Sign)', f.callSign || NONE],
+    ['Quốc tịch', f.flag || NONE], ['Cảng đăng ký', f.portOfRegistry || NONE],
+    ['Năm đóng', f.yearBuilt !== null && f.yearBuilt !== undefined ? String(f.yearBuilt) : NONE],
+    ['LOA', num(f.loa, 2, 'm')], ['LBP', num(f.lbp, 2, 'm')], ['LBM', num(lbm, 2, 'm')],
+    ['Chiều rộng tàu (Breadth)', num(f.breadth, 2, 'm')], ['Chiều cao mạn (Depth)', num(f.depth, 2, 'm')],
+    ['Mớn nước mùa hè', num(f.summerDraft, 2, 'm')],
+    ['Tổng dung tích (GT)', num(f.grossTonnage, 0, 'GT')], ['Dung tích ròng (NT)', num(f.netTonnage, 0, 'NT')],
     ['Trọng tải (DWT)', num(f.dwt, 1, 'MT')], ['Trọng lượng tàu không', num(f.lightship, 1, 'MT')],
     ['Hằng số khai báo', num(f.constant, 1, 'MT')], ['lF / lM / lA', [f.dF, f.dM, f.dA].map((v) => (v === null ? '—' : fmt(v, 2))).join(' / ') + ' m'],
     ...INFO_TEXTS.filter((x) => x.key !== 'surveyor' && x.key !== 'master').map((x) => [x.label, info[x.key] || NONE]),

@@ -81,7 +81,7 @@ function loadInitialState() {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (parsed?.vessel && parsed?.initial && parsed?.final) {
-        return parsed
+        return { ...parsed, vessel: { ...SCENARIOS[0].vessel, ...parsed.vessel } }
       }
     }
   } catch {
