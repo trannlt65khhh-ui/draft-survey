@@ -1,5 +1,17 @@
 import { useState } from 'react'
-import { Calculator, AlertTriangle, CheckCircle2, Info, Lock, RotateCcw } from 'lucide-react'
+import {
+  Calculator,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Lock,
+  RotateCcw,
+  ArrowLeft,
+  ArrowRight,
+  Compass,
+  Droplets,
+  FlaskConical,
+} from 'lucide-react'
 import StepList from './PracticeSteps'
 
 export default function CalculationsView({
@@ -12,6 +24,7 @@ export default function CalculationsView({
   onAnswer,
   onResetScope,
   summary,
+  onNavigate,
 }) {
   const [showSummary, setShowSummary] = useState(false)
   const [resetCount, setResetCount] = useState(0)
@@ -30,6 +43,18 @@ export default function CalculationsView({
     setShowSummary(id === 'summary')
     if (id !== 'summary') setActiveStage(id)
   }
+
+  const goStageStep = (targetStage, tabId) => {
+    setActiveStage(targetStage)
+    onNavigate?.(tabId)
+  }
+
+  const stageLabel = scope === 'final' ? 'Đợt Cuối' : 'Đợt Ban đầu'
+  const fieldShortcuts = [
+    { id: 'density', step: '02', label: 'Đo tỷ trọng nước', icon: FlaskConical },
+    { id: 'drafts', step: '03', label: 'Đọc 6 mớn nước', icon: Compass },
+    { id: 'tanks', step: '04', label: 'Đo két nước & dầu', icon: Droplets },
+  ]
 
   return (
     <div className="stack-md">
@@ -98,13 +123,109 @@ export default function CalculationsView({
               <option value="fwd">LCF (+) về phía Mũi</option>
             </select>
           </div>
+
+          {onNavigate && (scope === 'initial' || scope === 'final') && (
+            <div className={`calc-stage-jumps ${scope}`}>
+              <span className="calc-stage-jumps-label">
+                Quay lại số liệu <strong>{stageLabel}</strong>:
+              </span>
+              <div className="calc-stage-jumps-btns">
+                {fieldShortcuts.map(({ id, step, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => goStageStep(scope, id)}
+                  >
+                    <ArrowLeft size={13} />
+                    <Icon size={13} />
+                    <span>{step} {label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {onNavigate && scope === 'initial' && progress.initial.complete && (
+            <div className="alert alert-success calc-next-stage">
+              <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+              <div className="calc-next-stage-body">
+                <span>
+                  Đã hoàn thành <strong>Đợt Ban đầu</strong>. Chuyển sang đo số liệu <strong>Đợt Cuối (Final)</strong> trước khi tính tiếp:
+                </span>
+                <div className="calc-stage-jumps-btns">
+                  <button
+                    type="button"
+                    className="btn btn-teal btn-sm"
+                    onClick={() => goStageStep('final', 'drafts')}
+                  >
+                    Đọc 6 mớn nước Đợt Cuối <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => goStageStep('final', 'density')}
+                  >
+                    Đo tỷ trọng Đợt Cuối <ArrowRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => goStageStep('final', 'tanks')}
+                  >
+                    Đo két Đợt Cuối <ArrowRight size={13} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {scope === 'final' && progress.final.complete && (
+            <div className="alert alert-success calc-next-stage">
+              <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+              <div className="calc-next-stage-body">
+                <span>
+                  Đã hoàn thành <strong>Đợt Cuối (Final)</strong>.
+                  {progress.initial.complete ? ' Sẵn sàng xem kết luận khối lượng hàng.' : ' Hãy hoàn thành nốt Đợt Ban đầu để mở Kết luận.'}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => selectTab(progress.initial.complete ? 'summary' : 'initial')}
+                >
+                  {progress.initial.complete ? 'Sang phần Kết luận' : 'Quay lại Đợt Ban đầu'} <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       {scope === 'summary' && !bothDone ? (
         <div className="alert alert-info">
-          <Lock size={16} style={{ flexShrink: 0 }} />
-          <span>Hoàn thành Đợt Ban đầu và Đợt Cuối để mở phần kết luận.</span>
+          <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div className="calc-next-stage-body">
+            <span>Hoàn thành Đợt Ban đầu và Đợt Cuối để mở phần kết luận.</span>
+            <div className="calc-stage-jumps-btns">
+              {!progress.initial.complete && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => selectTab('initial')}>
+                  Tiếp tục tính Đợt Ban đầu <ArrowRight size={13} />
+                </button>
+              )}
+              {!progress.final.complete && (
+                <>
+                  {onNavigate && (
+                    <button type="button" className="btn btn-teal btn-sm" onClick={() => goStageStep('final', 'drafts')}>
+                      <ArrowLeft size={13} /> Đọc 6 mớn nước Đợt Cuối
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => selectTab('final')}>
+                    Tiếp tục tính Đợt Cuối <ArrowRight size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       ) : (
         <StepList

@@ -587,6 +587,7 @@ export default function App() {
               onAnswer={handleAnswer}
               onResetScope={handleResetScope}
               summary={summary}
+              onNavigate={navigateTab}
             />
           )}
 

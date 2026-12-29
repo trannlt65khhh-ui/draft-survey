@@ -1280,6 +1280,44 @@ input[type='range'].maritime-range {
 .calc-step.open,
 .calc-step.wrong { background: var(--ocean-50); }
 .calc-step.auto { background: #f8fafc; }
+.calc-stage-jumps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--slate-200);
+  background: var(--slate-50);
+}
+.calc-stage-jumps.final {
+  background: #f0fdfa;
+  border-color: #99f6e4;
+}
+.calc-stage-jumps.initial {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.calc-stage-jumps-label {
+  font-size: 12.5px;
+  color: var(--slate-700);
+}
+.calc-stage-jumps-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.calc-next-stage {
+  align-items: flex-start;
+}
+.calc-next-stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
 .calc-step.locked { display: flex; align-items: center; gap: 8px; padding: 9px 18px; color: var(--slate-500); font-size: 12.5px; }
 .calc-step-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .calc-step-title { font-weight: 700; font-size: 13.5px; }
