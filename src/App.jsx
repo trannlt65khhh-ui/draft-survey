@@ -16,6 +16,10 @@ import {
   FilePlus2,
   AlertTriangle,
   LogIn,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react'
 import { DEFAULT_HYDROSTATIC_TABLE } from './data/hydrostaticData'
 import { DEFAULT_TANKS } from './data/tankData'
@@ -309,7 +313,10 @@ export default function App() {
     setSessionId((n) => n + 1)
   }
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0]
+  const navIndex = Math.max(0, NAV_ITEMS.findIndex((n) => n.id === activeTab))
+  const currentNav = NAV_ITEMS[navIndex]
+  const prevNav = navIndex > 0 ? NAV_ITEMS[navIndex - 1] : null
+  const nextNav = navIndex < NAV_ITEMS.length - 1 ? NAV_ITEMS[navIndex + 1] : null
 
   const navigateTab = (tabId) => {
     setActiveTab(tabId)
@@ -414,6 +421,28 @@ export default function App() {
             <h1 className="topbar-title" style={{ margin: 0 }}>
               {currentNav.label}
             </h1>
+            <div className="topbar-nav-arrows no-print" role="group" aria-label="Chuyển mục nhanh">
+              <button
+                type="button"
+                className="topbar-arrow-btn"
+                disabled={!prevNav}
+                onClick={() => prevNav && navigateTab(prevNav.id)}
+                title={prevNav ? `Quay lại: ${prevNav.step} · ${prevNav.label}` : 'Đây là mục đầu tiên'}
+                aria-label={prevNav ? `Quay lại ${prevNav.label}` : 'Không có mục trước'}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              <button
+                type="button"
+                className="topbar-arrow-btn"
+                disabled={!nextNav}
+                onClick={() => nextNav && navigateTab(nextNav.id)}
+                title={nextNav ? `Tiếp theo: ${nextNav.step} · ${nextNav.label}` : 'Đây là mục cuối cùng'}
+                aria-label={nextNav ? `Đi tới ${nextNav.label}` : 'Không có mục tiếp theo'}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
             {(!isOwnShip || ownTanks) && <span className={`stage-badge ${activeStage}`}>
               {activeStage === 'initial' ? '● Ban đầu (Initial)' : '● Cuối cùng (Final)'}
             </span>}
@@ -607,6 +636,43 @@ export default function App() {
               onImportJSON={handleImportJSON}
             />
           )}
+
+          {/* Bottom Prev / Next Step Navigation */}
+          <nav className="step-nav-bar no-print" aria-label="Điều hướng giữa các chức năng">
+            <div className="step-nav-slot">
+              {prevNav && (
+                <button
+                  type="button"
+                  className="step-nav-btn prev"
+                  onClick={() => navigateTab(prevNav.id)}
+                >
+                  <ArrowLeft size={16} className="step-nav-icon" />
+                  <span className="step-nav-meta">
+                    <span className="step-nav-kicker">Trước đó · {prevNav.step}</span>
+                    <span className="step-nav-label">{prevNav.label}</span>
+                  </span>
+                </button>
+              )}
+            </div>
+            <div className="step-nav-pos">
+              {currentNav.step} · {navIndex + 1}/{NAV_ITEMS.length}
+            </div>
+            <div className="step-nav-slot next">
+              {nextNav && (
+                <button
+                  type="button"
+                  className="step-nav-btn next"
+                  onClick={() => navigateTab(nextNav.id)}
+                >
+                  <span className="step-nav-meta">
+                    <span className="step-nav-kicker">Tiếp theo · {nextNav.step}</span>
+                    <span className="step-nav-label">{nextNav.label}</span>
+                  </span>
+                  <ArrowRight size={16} className="step-nav-icon" />
+                </button>
+              )}
+            </div>
+          </nav>
         </main>
       </div>
 
